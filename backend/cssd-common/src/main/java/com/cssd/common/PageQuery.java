@@ -21,4 +21,10 @@ public class PageQuery {
     private String deviceId;
     private String from;
     private String to;
+    /** 器械：产品名称（模糊） */
+    private String instrumentName;
+    /** 器械：生产厂家（模糊） */
+    private String manufacturerName;
+    /** 器械：器械条码（模糊） */
+    private String barcode;
 }

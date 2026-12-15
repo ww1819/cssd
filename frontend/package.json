@@ -12,6 +12,7 @@
     "@element-plus/icons-vue": "^2.3.2",
     "axios": "^1.7.7",
     "element-plus": "^2.8.4",
+    "jsbarcode": "^3.12.3",
     "pinia": "^2.2.2",
     "vue": "^3.5.8",
     "vue-router": "^4.4.5",

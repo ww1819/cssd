@@ -67,28 +67,116 @@ public class RecycleWashPackService {
         this.programMapper = programMapper;
     }
 
+    public String nextRecycleBillNo() {
+        return support.recycleBillNo();
+    }
+
+    @Transactional
+    public CssdRecycleBill alignRecycleBillNo(Map<String, Object> body) {
+        String id = str(body.get("id"));
+        String billNo = str(body.get("billNo"));
+        String fromBillNo = str(body.get("fromBillNo"));
+        if (billNo == null || billNo.isBlank()) {
+            throw new BizException("目标单号不能为空");
+        }
+        billNo = billNo.trim();
+        CssdRecycleBill bill = null;
+        if (id != null && !id.isBlank()) {
+            bill = recycleBillMapper.selectById(id.trim());
+        }
+        if (bill == null && fromBillNo != null && !fromBillNo.isBlank()) {
+            bill = recycleBillMapper.selectOne(new LambdaQueryWrapper<CssdRecycleBill>()
+                    .eq(CssdRecycleBill::getBillNo, fromBillNo.trim())
+                    .last("limit 1"));
+        }
+        if (bill == null) {
+            throw new BizException("回收单不存在");
+        }
+        if (billNo.equals(bill.getBillNo())) {
+            return bill;
+        }
+        Long exists = recycleBillMapper.selectCount(new LambdaQueryWrapper<CssdRecycleBill>()
+                .eq(CssdRecycleBill::getBillNo, billNo)
+                .ne(CssdRecycleBill::getId, bill.getId()));
+        if (exists != null && exists > 0) {
+            throw new BizException("回收单号已存在: " + billNo);
+        }
+        String oldNo = bill.getBillNo();
+        bill.setBillNo(billNo);
+        recycleBillMapper.updateById(bill);
+        List<CssdRecycleItem> lines = recycleItemMapper.selectList(new LambdaQueryWrapper<CssdRecycleItem>()
+                .eq(CssdRecycleItem::getBillId, bill.getId()));
+        for (CssdRecycleItem line : lines) {
+            line.setBillNo(billNo);
+            recycleItemMapper.updateById(line);
+        }
+        if (oldNo != null && !oldNo.equals(billNo)) {
+            // no-op: keep for clarity
+        }
+        return bill;
+    }
+
     @Transactional
     public CssdRecycleBill submitRecycle(Map<String, Object> body) {
         LoginUser user = support.user();
         String deptId = str(body.get("deptId"));
         CssdDept dept = support.dept(deptId);
-        CssdRecycleBill bill = new CssdRecycleBill();
-        bill.setId(support.id());
-        bill.setBillNo(support.billNo("HS"));
-        bill.setBillStatus("submitted");
-        bill.setDeptId(dept.getId());
-        bill.setDeptCode(dept.getDeptCode());
-        bill.setDeptName(dept.getDeptName());
-        bill.setRecycAt(support.now());
-        bill.setRecycStaffId(user.getStaffId());
-        bill.setRecycStaffNo(user.getStaffNo());
-        bill.setRecycStaffName(user.getStaffName());
-        bill.setSourceKind("web");
-        recycleBillMapper.insert(bill);
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
         if (items == null || items.isEmpty()) {
             throw new BizException("回收明细不能为空");
         }
+
+        // 优先使用前端传入的单号（与常规回收页一致），避免两边各生成一套
+        String clientBillNo = str(body.get("billNo"));
+        CssdRecycleBill existing = null;
+        if (clientBillNo != null && !clientBillNo.isBlank()) {
+            existing = recycleBillMapper.selectOne(new LambdaQueryWrapper<CssdRecycleBill>()
+                    .eq(CssdRecycleBill::getBillNo, clientBillNo.trim())
+                    .last("limit 1"));
+        }
+
+        CssdRecycleBill bill;
+        if (existing != null) {
+            String st = existing.getBillStatus() == null ? "" : existing.getBillStatus().trim();
+            if ("approved".equalsIgnoreCase(st) || "已审核".equals(st)) {
+                throw new BizException("回收单已审核，不能重复提交: " + existing.getBillNo());
+            }
+            // 未审核单据允许改单后按原单号重新提交：更新主表并替换明细
+            bill = existing;
+            bill.setBillStatus("submitted");
+            bill.setDeptId(dept.getId());
+            bill.setDeptCode(dept.getDeptCode());
+            bill.setDeptName(dept.getDeptName());
+            bill.setRecycAt(support.now());
+            bill.setRecycStaffId(user.getStaffId());
+            bill.setRecycStaffNo(user.getStaffNo());
+            bill.setRecycStaffName(user.getStaffName());
+            bill.setSourceKind("web");
+            bill.setRemark(str(body.get("remark")));
+            recycleBillMapper.updateById(bill);
+            recycleItemMapper.delete(new LambdaQueryWrapper<CssdRecycleItem>()
+                    .eq(CssdRecycleItem::getBillId, bill.getId()));
+        } else {
+            bill = new CssdRecycleBill();
+            bill.setId(support.id());
+            if (clientBillNo != null && !clientBillNo.isBlank()) {
+                bill.setBillNo(clientBillNo.trim());
+            } else {
+                bill.setBillNo(nextRecycleBillNo());
+            }
+            bill.setBillStatus("submitted");
+            bill.setDeptId(dept.getId());
+            bill.setDeptCode(dept.getDeptCode());
+            bill.setDeptName(dept.getDeptName());
+            bill.setRecycAt(support.now());
+            bill.setRecycStaffId(user.getStaffId());
+            bill.setRecycStaffNo(user.getStaffNo());
+            bill.setRecycStaffName(user.getStaffName());
+            bill.setSourceKind("web");
+            bill.setRemark(str(body.get("remark")));
+            recycleBillMapper.insert(bill);
+        }
+
         int line = 1;
         for (Map<String, Object> it : items) {
             CssdRecycleItem row = new CssdRecycleItem();

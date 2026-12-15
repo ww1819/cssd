@@ -22,4 +22,12 @@ public class BillNoService {
         int n = seqMapper.nextNo(prefix, day);
         return prefix + day + String.format("%04d", n);
     }
+
+    /** 回收单号：HSC-yyyyMMdd0001（日期后流水无横杠，按日前缀自增） */
+    @Transactional
+    public String nextRecycleHsc() {
+        String day = LocalDate.now().format(DAY);
+        int n = seqMapper.nextNo("HSC", day);
+        return "HSC-" + day + String.format("%04d", n);
+    }
 }

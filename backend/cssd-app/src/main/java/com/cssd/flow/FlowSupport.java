@@ -29,6 +29,10 @@ public class FlowSupport {
         return billNoService.next(prefix);
     }
 
+    public String recycleBillNo() {
+        return billNoService.nextRecycleHsc();
+    }
+
     public String id() {
         return IdUtils.uuid7();
     }

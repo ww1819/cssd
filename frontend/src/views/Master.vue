@@ -1,5 +1,5 @@
 <template>
-  <div class="page md-page">
+  <div class="page md-page" :class="{ 'md-page--compact': active === 'templates' }">
     <!-- 组织机构 -->
     <template v-if="active === 'org'">
       <div ref="orgPanelRef" class="org-panel">
@@ -1252,174 +1252,396 @@
       </div>
     </template>
 
-    <!-- 器械包档案 -->
+    <!-- 器械包档案（布局对齐常规回收） -->
     <template v-else-if="active === 'templates'">
-      <div ref="tplPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="tplKeyword"
-            clearable
-            placeholder="搜索包编码 / 名称 / 简码"
-            class="toolbar-search"
-            @keyup.enter="searchTplPage"
-            @clear="searchTplPage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchTplPage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadTplPage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openTplCreate">新增</el-button>
+      <div ref="tplPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchTplPage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="tplKeyword"
+                clearable
+                placeholder="搜索包编码 / 名称 / 简码"
+                class="md-search-input"
+                @keyup.enter="searchTplPage"
+                @clear="searchTplPage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchTplPage">搜索</el-button>
+              <el-button :icon="Refresh" @click="loadTplPage">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="tplTableRef"
-            v-loading="tplLoading"
-            :data="tplRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="tplRowClassName"
-            @selection-change="onTplSelectionChange"
-            @row-dblclick="onTplRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="tplIndex" />
-            <el-table-column prop="templateCode" label="包编码" min-width="120" sortable show-overflow-tooltip />
-            <el-table-column prop="templateName" label="包名称" min-width="140" sortable show-overflow-tooltip />
-            <el-table-column prop="shortCode" label="简码" min-width="90" show-overflow-tooltip />
-            <el-table-column label="包类别" min-width="110" show-overflow-tooltip>
-              <template #default="{ row }">{{ formatPackCategory(row.packCategory) }}</template>
-            </el-table-column>
-            <el-table-column prop="shelfLifeDays" label="有效期(天)" width="100" align="center" />
-            <el-table-column prop="basketLoadQty" label="一篮装量" width="90" align="center" />
-            <el-table-column label="需入库" width="80" align="center">
-              <template #default="{ row }">{{ row.needStore === 0 ? '否' : '是' }}</template>
-            </el-table-column>
-            <el-table-column label="是否启用" width="90" align="center">
-              <template #default="{ row }">{{ row.isActive === 0 ? '停用' : '启用' }}</template>
-            </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openTplEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteTplRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openTplCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadTplPage">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="tplPage"
-            v-model:page-size="tplPageSize"
-            :total="tplTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadTplPage"
-            @size-change="onTplPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="tplTableRef"
+              v-loading="tplLoading"
+              :data="tplRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="tplRowClassName"
+              @selection-change="onTplSelectionChange"
+              @row-dblclick="onTplRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" :index="tplIndex" />
+              <el-table-column prop="ownerDeptName" label="科室" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="templateCode" label="包编码" min-width="120" sortable show-overflow-tooltip />
+              <el-table-column prop="templateName" label="包名称" min-width="140" sortable show-overflow-tooltip />
+              <el-table-column prop="shortCode" label="简码" min-width="90" show-overflow-tooltip />
+              <el-table-column label="包类别" min-width="110" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatPackCategory(row.packCategory) }}</template>
+              </el-table-column>
+              <el-table-column prop="shelfLifeDays" label="有效期(天)" width="100" align="center" />
+              <el-table-column prop="basketLoadQty" label="一篮装量" width="90" align="center" />
+              <el-table-column label="需入库" width="80" align="center">
+                <template #default="{ row }">{{ row.needStore === 0 ? '否' : '是' }}</template>
+              </el-table-column>
+              <el-table-column label="是否启用" width="90" align="center">
+                <template #default="{ row }">
+                  <el-tag v-if="row.isActive !== 0" type="success" size="small" effect="light">启用</el-tag>
+                  <el-tag v-else type="info" size="small" effect="light">停用</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
+              <el-table-column label="操作" width="210" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openTplEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteTplRow(row)">删除</el-button>
+                    <el-button class="org-ops-btn" type="primary" plain size="small" @click="openTplBarcode(row)">打码</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="tplPage"
+              v-model:page-size="tplPageSize"
+              :total="tplTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadTplPage"
+              @size-change="onTplPageSizeChange"
+            />
+          </div>
         </div>
-        <el-drawer
+        <el-dialog
           v-model="tplDrawerVisible"
-          direction="rtl"
-          size="560px"
-          :modal="true"
-          :show-close="false"
-          :append-to="tplPanelRef || 'body'"
-          :lock-scroll="false"
-          :close-on-click-modal="false"
-          modal-class="org-drawer-modal"
           destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="tplPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="tpl-dialog-modal"
+          class="tpl-item-dialog"
           @closed="resetTplForm"
         >
           <template #header>
-            <div class="org-drawer-header">
-              <span class="org-drawer-title">{{ tplDialogMode === 'edit' ? '修改器械包信息' : '新增器械包信息' }}</span>
-              <el-button type="danger" size="small" @click="tplDrawerVisible = false">关闭</el-button>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">{{ tplDialogMode === 'edit' ? '修改器械包信息' : '新增器械包信息' }}</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="tplDrawerVisible = false">关闭</button>
             </div>
           </template>
-          <el-tabs v-model="tplFormTab" class="staff-form-tabs">
-            <el-tab-pane label="基础信息" name="basic" />
-            <el-tab-pane label="流程开关" name="flow" />
-          </el-tabs>
-          <el-form ref="tplFormRef" class="staff-form-grid" :model="tplForm" :rules="tplRules" label-width="112px">
-            <div v-show="tplFormTab === 'basic'">
-              <el-form-item v-if="isPlatformAdmin" label="组织机构" prop="orgId">
-                <el-select v-model="tplForm.orgId" filterable placeholder="请选择组织机构" style="width: 100%">
-                  <el-option v-for="o in orgOptions" :key="o.id" :label="`${o.campusCode}|${o.campusName}`" :value="o.id" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="包编码" prop="templateCode">
-                <el-input
-                  v-model="tplForm.templateCode"
-                  maxlength="64"
-                  :disabled="tplDialogMode === 'edit'"
-                  :placeholder="tplDialogMode === 'edit' ? '' : '新增留空则自动生成 B000001'"
-                />
-              </el-form-item>
-              <el-form-item label="包名称" prop="templateName">
-                <el-input v-model="tplForm.templateName" maxlength="200" placeholder="请输入包名称" @input="onTplNameInput" />
-              </el-form-item>
-              <el-form-item label="简码" prop="shortCode">
-                <el-input v-model="tplForm.shortCode" maxlength="64" placeholder="根据名称自动生成" />
-              </el-form-item>
-              <el-form-item label="包类别" prop="packCategory">
-                <el-select v-model="tplForm.packCategory" placeholder="请选择包类别" style="width: 100%">
-                  <el-option v-for="c in packCategoryOptions" :key="c.value" :label="c.label" :value="c.value" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="有效期(天)" prop="shelfLifeDays">
-                <el-input-number v-model="tplForm.shelfLifeDays" :min="0" :max="9999" controls-position="right" style="width: 100%" />
-              </el-form-item>
-              <el-form-item label="一篮装量" prop="basketLoadQty">
-                <el-input-number v-model="tplForm.basketLoadQty" :min="0" :max="9999" controls-position="right" style="width: 100%" />
-              </el-form-item>
-              <el-form-item label="安全库存" prop="safetyStockQty">
-                <el-input-number v-model="tplForm.safetyStockQty" :min="0" :max="9999" controls-position="right" style="width: 100%" />
-              </el-form-item>
-              <el-form-item label="灭菌方式" prop="sterMethod">
-                <el-select v-model="tplForm.sterMethod" clearable placeholder="选填" style="width: 100%">
-                  <el-option label="高温" value="high" />
-                  <el-option label="低温" value="low" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="是否启用" prop="isActive">
-                <el-switch v-model="tplForm.isActive" :active-value="1" :inactive-value="0" />
-              </el-form-item>
-              <el-form-item label="备注" prop="remark">
-                <el-input v-model="tplForm.remark" type="textarea" :rows="2" maxlength="500" placeholder="选填" />
-              </el-form-item>
+          <div class="add-dialog-main">
+            <div class="add-search-box">
+              <el-form
+                ref="tplFormRef"
+                :inline="true"
+                :model="tplForm"
+                :rules="tplRules"
+                label-width="84px"
+                class="add-form-grid"
+                @submit.prevent
+              >
+                <el-form-item label="包编码" prop="templateCode">
+                  <el-input
+                    v-model="tplForm.templateCode"
+                    maxlength="64"
+                    class="add-field"
+                    :disabled="tplDialogMode === 'edit'"
+                    :placeholder="tplDialogMode === 'edit' ? '' : '留空自动生成'"
+                  />
+                </el-form-item>
+                <el-form-item label="包名称" prop="templateName">
+                  <el-input
+                    v-model="tplForm.templateName"
+                    maxlength="200"
+                    class="add-field"
+                    placeholder="请输入包名称"
+                    @input="onTplNameInput"
+                  />
+                </el-form-item>
+                <el-form-item label="科室" prop="ownerDeptId">
+                  <el-select
+                    v-model="tplForm.ownerDeptId"
+                    filterable
+                    clearable
+                    placeholder="请选择科室"
+                    class="add-field"
+                  >
+                    <el-option
+                      v-for="d in tplDeptOptions"
+                      :key="d.id"
+                      :label="d.deptName"
+                      :value="d.id"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="简码" prop="shortCode">
+                  <el-input v-model="tplForm.shortCode" maxlength="64" class="add-field" placeholder="根据名称自动生成" />
+                </el-form-item>
+                <el-form-item label="包类别" prop="packCategory">
+                  <el-select v-model="tplForm.packCategory" placeholder="请选择包类别" class="add-field">
+                    <el-option v-for="c in packCategoryOptions" :key="c.value" :label="c.label" :value="c.value" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="有效期" prop="shelfLifeDays">
+                  <el-input-number v-model="tplForm.shelfLifeDays" :min="0" :max="9999" controls-position="right" class="add-field-num" />
+                </el-form-item>
+                <el-form-item label="一篮装量" prop="basketLoadQty">
+                  <el-input-number v-model="tplForm.basketLoadQty" :min="0" :max="9999" controls-position="right" class="add-field-num" />
+                </el-form-item>
+                <el-form-item label="安全库存" prop="safetyStockQty">
+                  <el-input-number v-model="tplForm.safetyStockQty" :min="0" :max="9999" controls-position="right" class="add-field-num" />
+                </el-form-item>
+                <el-form-item label="灭菌方式" prop="sterMethod">
+                  <el-select v-model="tplForm.sterMethod" clearable placeholder="选填" class="add-field">
+                    <el-option label="高温" value="high" />
+                    <el-option label="低温" value="low" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="是否启用" prop="isActive">
+                  <el-switch v-model="tplForm.isActive" :active-value="1" :inactive-value="0" />
+                </el-form-item>
+                <el-form-item label="备注" prop="remark" class="add-form-remark">
+                  <el-input v-model="tplForm.remark" clearable maxlength="500" placeholder="备注" class="add-field-remark" />
+                </el-form-item>
+              </el-form>
             </div>
-            <div v-show="tplFormTab === 'flow'">
-              <el-form-item label="需清洗" prop="needWash">
-                <el-switch v-model="tplForm.needWash" :active-value="1" :inactive-value="0" />
-              </el-form-item>
-              <el-form-item label="清洗方式" prop="washMode">
-                <el-select v-model="tplForm.washMode" style="width: 100%">
-                  <el-option label="打散" value="scatter" />
-                  <el-option label="整篮" value="whole_basket" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="需包装" prop="needPack">
-                <el-switch v-model="tplForm.needPack" :active-value="1" :inactive-value="0" />
-              </el-form-item>
-              <el-form-item label="需入库" prop="needStore">
-                <el-switch v-model="tplForm.needStore" :active-value="1" :inactive-value="0" />
-              </el-form-item>
-              <el-form-item label="需回收" prop="needRecycle">
-                <el-switch v-model="tplForm.needRecycle" :active-value="1" :inactive-value="0" />
-              </el-form-item>
-              <el-form-item label="植入物" prop="isImplant">
-                <el-switch v-model="tplForm.isImplant" :active-value="1" :inactive-value="0" />
-              </el-form-item>
+
+            <div class="add-action-box">
+              <el-button type="primary" :icon="Plus" @click="openTplPickInstruments">新增</el-button>
+              <el-form :inline="true" label-width="72px" class="add-form-grid tpl-flow-form" @submit.prevent>
+                <el-form-item label="需清洗">
+                  <el-switch v-model="tplForm.needWash" :active-value="1" :inactive-value="0" />
+                </el-form-item>
+                <el-form-item label="清洗方式">
+                  <el-select v-model="tplForm.washMode" class="add-field">
+                    <el-option label="打散" value="scatter" />
+                    <el-option label="整篮" value="whole_basket" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="需包装">
+                  <el-switch v-model="tplForm.needPack" :active-value="1" :inactive-value="0" />
+                </el-form-item>
+                <el-form-item label="需入库">
+                  <el-switch v-model="tplForm.needStore" :active-value="1" :inactive-value="0" />
+                </el-form-item>
+                <el-form-item label="需回收">
+                  <el-switch v-model="tplForm.needRecycle" :active-value="1" :inactive-value="0" />
+                </el-form-item>
+                <el-form-item label="植入物">
+                  <el-switch v-model="tplForm.isImplant" :active-value="1" :inactive-value="0" />
+                </el-form-item>
+              </el-form>
             </div>
-          </el-form>
+
+            <div class="add-dialog-table-wrap">
+              <el-table
+                :data="tplDraftItems"
+                border
+                height="100%"
+                class="detail-table tpl-draft-table"
+                @selection-change="onTplDraftSelectionChange"
+              >
+                <el-table-column type="selection" width="48" align="center" header-align="center" />
+                <el-table-column type="index" label="序号" width="64" align="center" />
+                <el-table-column prop="instrumentCode" label="产品编码" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="instrumentName" label="产品名称" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="spec" label="规格" min-width="100" show-overflow-tooltip />
+                <el-table-column prop="model" label="型号" min-width="100" show-overflow-tooltip />
+                <el-table-column prop="unitName" label="单位" width="80" align="center" show-overflow-tooltip />
+                <el-table-column label="数量" width="110" align="center">
+                  <template #default="{ row }">
+                    <el-input-number
+                      v-model="row.qty"
+                      :min="1"
+                      :max="9999"
+                      :controls="true"
+                      controls-position="right"
+                      size="small"
+                      style="width: 96px"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column label="单价" width="90" align="right" header-align="center" show-overflow-tooltip>
+                  <template #default="{ row }">{{ formatInstrumentCostPrice(row.unitPrice ?? row.costPrice) }}</template>
+                </el-table-column>
+                <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+                <el-table-column label="操作" width="90" align="center" header-align="center" fixed="right">
+                  <template #default="{ $index }">
+                    <el-button type="danger" link size="small" @click="removeTplDraftItem($index)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
           <template #footer>
-            <div class="drawer-footer">
+            <div class="add-dialog-ft">
               <el-button @click="tplDrawerVisible = false">取消</el-button>
-              <el-button type="primary" :loading="tplSaving" @click="submitTplForm">确定</el-button>
+              <el-button type="primary" :loading="tplSaving" @click="submitTplForm">保存</el-button>
             </div>
           </template>
-        </el-drawer>
+        </el-dialog>
+
+        <!-- 包编码一维码预览 -->
+        <el-dialog
+          v-model="tplBarcodeVisible"
+          width="420px"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="tplPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="tpl-barcode-dialog-modal"
+          class="tpl-barcode-dialog"
+          @opened="renderTplBarcode"
+          @closed="resetTplBarcode"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">打码预览</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="tplBarcodeVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="tpl-barcode-body">
+            <div class="tpl-barcode-meta">
+              <div><span class="tpl-barcode-label">包编码</span>{{ tplBarcodeRow?.templateCode || '-' }}</div>
+              <div><span class="tpl-barcode-label">包名称</span>{{ tplBarcodeRow?.templateName || '-' }}</div>
+            </div>
+            <div class="tpl-barcode-canvas-wrap">
+              <svg ref="tplBarcodeSvgRef" class="tpl-barcode-svg" />
+            </div>
+            <div v-if="tplBarcodeError" class="tpl-barcode-error">{{ tplBarcodeError }}</div>
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button @click="tplBarcodeVisible = false">关闭</el-button>
+              <el-button type="primary" :disabled="!!tplBarcodeError" @click="printTplBarcode">打印</el-button>
+            </div>
+          </template>
+        </el-dialog>
+
+        <!-- 从器械基础档案选择产品加入明细 -->
+        <el-dialog
+          v-model="tplPickVisible"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="tplPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="tpl-pick-dialog-modal"
+          class="tpl-item-dialog tpl-pick-dialog"
+          @opened="onTplPickOpened"
+          @closed="resetTplPick"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">选择器械产品</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="tplPickVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="add-dialog-main">
+            <div class="add-search-box">
+              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent="searchTplPickPage">
+                <el-form-item label="产品名称">
+                  <el-input
+                    v-model="tplPickQuery.instrumentName"
+                    clearable
+                    placeholder="产品名称"
+                    class="add-field"
+                    @keyup.enter="searchTplPickPage"
+                  />
+                </el-form-item>
+                <el-form-item label="生产厂家">
+                  <el-input
+                    v-model="tplPickQuery.manufacturerName"
+                    clearable
+                    placeholder="生产厂家"
+                    class="add-field"
+                    @keyup.enter="searchTplPickPage"
+                  />
+                </el-form-item>
+                <el-form-item label="器械条码">
+                  <el-input
+                    v-model="tplPickQuery.barcode"
+                    clearable
+                    placeholder="器械条码"
+                    class="add-field"
+                    @keyup.enter="searchTplPickPage"
+                  />
+                </el-form-item>
+                <el-form-item>
+                  <el-button type="primary" :icon="Search" @click="searchTplPickPage">搜索</el-button>
+                  <el-button :icon="Refresh" @click="resetTplPickQuery">重置</el-button>
+                </el-form-item>
+              </el-form>
+            </div>
+            <div class="add-dialog-table-wrap">
+              <el-table
+                ref="tplPickTableRef"
+                v-loading="tplPickLoading"
+                :data="tplPickRows"
+                border
+                height="100%"
+                class="detail-table"
+                @selection-change="onTplPickSelectionChange"
+              >
+                <el-table-column type="selection" width="48" align="center" header-align="center" />
+                <el-table-column type="index" label="序号" width="64" align="center" :index="tplPickIndex" />
+                <el-table-column prop="instrumentCode" label="产品编码" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="instrumentName" label="产品名称" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="spec" label="规格" min-width="100" show-overflow-tooltip />
+                <el-table-column prop="model" label="型号" min-width="100" show-overflow-tooltip />
+                <el-table-column prop="unitName" label="单位" width="80" align="center" show-overflow-tooltip />
+                <el-table-column label="单价" width="90" align="right" header-align="center" show-overflow-tooltip>
+                  <template #default="{ row }">{{ formatInstrumentCostPrice(row.costPrice) }}</template>
+                </el-table-column>
+                <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+              </el-table>
+            </div>
+            <div class="tpl-pick-pager">
+              <el-pagination
+                :current-page="tplPickPage"
+                :page-size="tplPickPageSize"
+                :total="tplPickTotal"
+                :page-sizes="[10, 20, 50]"
+                layout="total, sizes, prev, pager, next"
+                background
+                @current-change="onTplPickPageChange"
+                @size-change="onTplPickPageSizeChange"
+              />
+            </div>
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button @click="tplPickVisible = false">取消</el-button>
+              <el-button type="primary" :disabled="!tplPickSelected.length" @click="confirmTplPick">确定</el-button>
+            </div>
+          </template>
+        </el-dialog>
       </div>
     </template>
 
@@ -2655,6 +2877,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh, Select, Close, Rank, Document, Setting, Folder, Upload, Download, Printer } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
+import JsBarcode from 'jsbarcode'
 import http from '../api'
 import {
   effectiveOrgId,
@@ -2664,7 +2887,19 @@ import {
 } from '../orgContext'
 
 const route = useRoute()
-const active = computed(() => route.query.tab || 'org')
+/** keep-alive 下切走其他路由时不跟丢 tab，回到本页时仍停留原菜单 */
+function isMasterRoute() {
+  return route.path === '/md' || route.path.endsWith('/md')
+}
+const active = ref(isMasterRoute() ? (route.query.tab || 'org') : 'org')
+watch(
+  () => [route.path, route.query.tab],
+  () => {
+    if (!isMasterRoute()) return
+    const next = route.query.tab || 'org'
+    if (active.value !== next) active.value = next
+  }
+)
 /** 当前登录机构范围：平台账号无 org；机构账号有 orgId 或 orgCode（含 cssd_01→01） */
 function readStaffOrgScope() {
   try {
@@ -2948,7 +3183,7 @@ const authMenuTreeFull = [
           { id: 'recycle-regular', label: '常规回收' },
           { id: 'recycle-manage', label: '回收管理' },
           { id: 'recycle-ext-recycle', label: '外器回收' },
-          { id: 'recycle-ext-bill', label: '外器单据回收' },
+          { id: 'recycle-ext-bill', label: '回收查询' },
           { id: 'recycle-ext-manage', label: '外器管理' },
           { id: 'recycle-return-reg', label: '退包登记' },
           { id: 'recycle-return-manage', label: '退包管理' }
@@ -5115,13 +5350,34 @@ const tplDialogMode = ref('create')
 const tplSaving = ref(false)
 const tplFormTab = ref('basic')
 const tplFormRef = ref(null)
+const tplDraftItems = ref([])
+const tplDraftSelected = ref([])
+const tplPickVisible = ref(false)
+const tplBarcodeVisible = ref(false)
+const tplBarcodeRow = ref(null)
+const tplBarcodeSvgRef = ref(null)
+const tplBarcodeError = ref('')
+const tplPickLoading = ref(false)
+const tplPickQuery = reactive({
+  instrumentName: '',
+  manufacturerName: '',
+  barcode: ''
+})
+const tplPickRows = ref([])
+const tplPickSelected = ref([])
+const tplPickTableRef = ref(null)
+const tplPickPage = ref(1)
+const tplPickPageSize = ref(10)
+const tplPickTotal = ref(0)
 let tplNameInitialsTimer = null
+const tplDeptOptions = ref([])
 const tplForm = reactive({
   id: '',
   orgId: '',
   templateCode: '',
   templateName: '',
   shortCode: '',
+  ownerDeptId: '',
   packCategory: 'cssd_set',
   shelfLifeDays: null,
   basketLoadQty: null,
@@ -5137,9 +5393,206 @@ const tplForm = reactive({
   remark: ''
 })
 const tplRules = {
-  orgId: [{ required: true, message: '请选择组织机构', trigger: 'change' }],
   templateName: [{ required: true, message: '请输入包名称', trigger: 'blur' }],
+  ownerDeptId: [{ required: true, message: '请选择科室', trigger: 'change' }],
   packCategory: [{ required: true, message: '请选择包类别', trigger: 'change' }]
+}
+async function loadTplDeptOptions(orgId) {
+  try {
+    const scope = await resolveStaffOrgScope()
+    const params = { page: 1, size: 500 }
+    const oid = orgId || listOrgId(scope) || tplForm.orgId || undefined
+    if (oid) params.orgId = oid
+    const res = await http.get('/md/depts', { params })
+    tplDeptOptions.value = (res?.data?.records || []).filter((d) => d.isActive !== 0)
+  } catch {
+    tplDeptOptions.value = []
+  }
+}
+function onTplDraftSelectionChange(rows) {
+  tplDraftSelected.value = rows || []
+}
+function removeTplDraftItem(index) {
+  if (index < 0 || index >= tplDraftItems.value.length) return
+  tplDraftItems.value.splice(index, 1)
+  tplDraftSelected.value = []
+}
+function mapTplDraftItem(row) {
+  return {
+    id: row?.id || '',
+    instrumentId: row?.instrumentId || '',
+    instrumentCode: row?.instrumentCode || '',
+    instrumentName: row?.instrumentName || '',
+    spec: row?.spec || '',
+    model: row?.model || '',
+    unitName: row?.unitName || '',
+    unitPrice: row?.unitPrice ?? row?.costPrice ?? null,
+    costPrice: row?.costPrice ?? row?.unitPrice ?? null,
+    manufacturerName: row?.manufacturerName || '',
+    barcode: row?.barcode || '',
+    qty: row?.qty ?? 1,
+    lineNo: row?.lineNo ?? 0
+  }
+}
+async function enrichTplDraftItemsFromInstruments(items) {
+  const list = (items || []).map(mapTplDraftItem)
+  const needIds = [...new Set(list
+    .filter((x) => x.instrumentId && (!x.unitName || x.unitPrice == null || !x.manufacturerName || !x.barcode))
+    .map((x) => x.instrumentId))]
+  if (!needIds.length) return list
+  try {
+    const scope = await resolveStaffOrgScope()
+    const params = { page: 1, size: 500 }
+    const oid = listOrgId(scope) || tplForm.orgId || undefined
+    if (oid) params.orgId = oid
+    const res = await http.get('/md/instruments', { params })
+    const byId = Object.fromEntries((res?.data?.records || []).map((r) => [r.id, r]))
+    return list.map((item) => {
+      const inst = byId[item.instrumentId]
+      if (!inst) return item
+      return {
+        ...item,
+        unitName: item.unitName || inst.unitName || '',
+        unitPrice: item.unitPrice ?? item.costPrice ?? inst.costPrice ?? null,
+        costPrice: item.costPrice ?? item.unitPrice ?? inst.costPrice ?? null,
+        manufacturerName: item.manufacturerName || inst.manufacturerName || '',
+        barcode: item.barcode || inst.barcode || '',
+        spec: item.spec || inst.spec || '',
+        model: item.model || inst.model || ''
+      }
+    })
+  } catch {
+    return list
+  }
+}
+async function loadTplDraftItems(templateId) {
+  tplDraftItems.value = []
+  tplDraftSelected.value = []
+  if (!templateId) return
+  try {
+    const res = await http.get(`/md/templates/${templateId}`)
+    const items = res?.data?.items || []
+    tplDraftItems.value = await enrichTplDraftItemsFromInstruments(items)
+  } catch (e) {
+    ElMessage.error(e?.message || '器械包明细加载失败')
+  }
+}
+function tplPickIndex(i) {
+  return (tplPickPage.value - 1) * tplPickPageSize.value + i + 1
+}
+function onTplPickSelectionChange(rows) {
+  tplPickSelected.value = rows || []
+}
+let tplPickLoadSeq = 0
+function resetTplPick() {
+  tplPickQuery.instrumentName = ''
+  tplPickQuery.manufacturerName = ''
+  tplPickQuery.barcode = ''
+  tplPickRows.value = []
+  tplPickSelected.value = []
+  tplPickPage.value = 1
+  tplPickPageSize.value = 10
+  tplPickTotal.value = 0
+  tplPickLoading.value = false
+}
+function resetTplPickQuery() {
+  tplPickQuery.instrumentName = ''
+  tplPickQuery.manufacturerName = ''
+  tplPickQuery.barcode = ''
+  searchTplPickPage()
+}
+function searchTplPickPage() {
+  tplPickPage.value = 1
+  loadTplPickPage()
+}
+function onTplPickPageChange(page) {
+  tplPickPage.value = Number(page) || 1
+  loadTplPickPage()
+}
+function onTplPickPageSizeChange(size) {
+  tplPickPageSize.value = Number(size) || 10
+  tplPickPage.value = 1
+  loadTplPickPage()
+}
+function onTplPickOpened() {
+  loadTplPickPage()
+}
+async function loadTplPickPage() {
+  const seq = ++tplPickLoadSeq
+  tplPickLoading.value = true
+  try {
+    const scope = await resolveStaffOrgScope()
+    const params = {
+      page: Number(tplPickPage.value) || 1,
+      size: Number(tplPickPageSize.value) || 10
+    }
+    const name = String(tplPickQuery.instrumentName || '').trim()
+    const mfr = String(tplPickQuery.manufacturerName || '').trim()
+    const barcode = String(tplPickQuery.barcode || '').trim()
+    if (name) params.instrumentName = name
+    if (mfr) params.manufacturerName = mfr
+    if (barcode) params.barcode = barcode
+    // 与器械基础档案列表一致：机构账号固定本机构；平台账号跟随顶栏（空=全部）
+    const oid = listOrgId(scope)
+    if (oid) params.orgId = oid
+    const res = await http.get('/md/instruments', { params })
+    if (seq !== tplPickLoadSeq) return
+    tplPickRows.value = res?.data?.records || []
+    tplPickTotal.value = Number(res?.data?.total || 0)
+    tplPickSelected.value = []
+  } catch (e) {
+    if (seq !== tplPickLoadSeq) return
+    tplPickRows.value = []
+    tplPickTotal.value = 0
+    ElMessage.error(e?.message || '器械产品列表加载失败')
+  } finally {
+    if (seq === tplPickLoadSeq) tplPickLoading.value = false
+  }
+}
+function openTplPickInstruments() {
+  tplPickQuery.instrumentName = ''
+  tplPickQuery.manufacturerName = ''
+  tplPickQuery.barcode = ''
+  tplPickPage.value = 1
+  tplPickPageSize.value = 10
+  tplPickSelected.value = []
+  tplPickRows.value = []
+  tplPickTotal.value = 0
+  tplPickVisible.value = true
+}
+function confirmTplPick() {
+  const selected = tplPickSelected.value || []
+  if (!selected.length) {
+    ElMessage.warning('请先选择器械产品')
+    return
+  }
+  const existIds = new Set(tplDraftItems.value.map((x) => x.instrumentId).filter(Boolean))
+  let added = 0
+  for (const row of selected) {
+    if (!row?.id || existIds.has(row.id)) continue
+    existIds.add(row.id)
+    tplDraftItems.value.push(mapTplDraftItem({
+      instrumentId: row.id,
+      instrumentCode: row.instrumentCode,
+      instrumentName: row.instrumentName,
+      spec: row.spec,
+      model: row.model,
+      unitName: row.unitName,
+      unitPrice: row.costPrice,
+      costPrice: row.costPrice,
+      manufacturerName: row.manufacturerName,
+      barcode: row.barcode,
+      qty: 1,
+      lineNo: tplDraftItems.value.length + 1
+    }))
+    added += 1
+  }
+  if (!added) {
+    ElMessage.warning('所选产品已在明细中')
+    return
+  }
+  ElMessage.success(`已加入 ${added} 条明细`)
+  tplPickVisible.value = false
 }
 function tplIndex(i) {
   return (tplPage.value - 1) * tplPageSize.value + i + 1
@@ -5185,6 +5638,7 @@ function fillTplForm(row) {
   tplForm.templateCode = row?.templateCode || ''
   tplForm.templateName = row?.templateName || ''
   tplForm.shortCode = row?.shortCode || ''
+  tplForm.ownerDeptId = row?.ownerDeptId || ''
   tplForm.packCategory = row?.packCategory || 'cssd_set'
   tplForm.shelfLifeDays = row?.shelfLifeDays ?? null
   tplForm.basketLoadQty = row?.basketLoadQty ?? null
@@ -5202,6 +5656,8 @@ function fillTplForm(row) {
 function resetTplForm() {
   fillTplForm(null)
   tplFormTab.value = 'basic'
+  tplDraftItems.value = []
+  tplDraftSelected.value = []
   tplFormRef.value?.clearValidate?.()
 }
 function onTplNameInput() {
@@ -5218,6 +5674,7 @@ async function openTplCreate() {
   const oid = listOrgId(scope)
   if (oid) tplForm.orgId = oid
   else if (isPlatformAdmin.value) tplForm.orgId = effectiveOrgId() || orgOptions.value[0]?.id || ''
+  await loadTplDeptOptions(tplForm.orgId)
   tplDrawerVisible.value = true
 }
 async function openTplEdit(row) {
@@ -5225,6 +5682,7 @@ async function openTplEdit(row) {
   tplDialogMode.value = 'edit'
   tplFormTab.value = 'basic'
   fillTplForm(row)
+  await Promise.all([loadTplDeptOptions(row?.orgId || tplForm.orgId), loadTplDraftItems(row?.id)])
   tplDrawerVisible.value = true
 }
 async function submitTplForm() {
@@ -5236,11 +5694,15 @@ async function submitTplForm() {
     try {
       const scope = await resolveStaffOrgScope()
       const oid = listOrgId(scope) || tplForm.orgId
+      const ownerDept = tplDeptOptions.value.find((d) => d.id === tplForm.ownerDeptId)
       const payload = {
         orgId: oid,
         templateCode: tplForm.templateCode?.trim() || null,
         templateName: tplForm.templateName.trim(),
         shortCode: (tplForm.shortCode?.trim() || '').toUpperCase() || null,
+        ownerDeptId: tplForm.ownerDeptId,
+        ownerDeptCode: ownerDept?.deptCode || null,
+        ownerDeptName: ownerDept?.deptName || null,
         packCategory: tplForm.packCategory,
         shelfLifeDays: tplForm.shelfLifeDays,
         basketLoadQty: tplForm.basketLoadQty,
@@ -5256,7 +5718,24 @@ async function submitTplForm() {
         remark: tplForm.remark?.trim() || null
       }
       if (tplDialogMode.value === 'edit') payload.id = tplForm.id
-      await http.post('/md/templates', payload)
+      const saved = await http.post('/md/templates', payload)
+      const templateId = saved?.data?.id || tplForm.id
+      if (templateId && tplDraftItems.value.length) {
+        let lineNo = 1
+        for (const item of tplDraftItems.value) {
+          const body = {
+            instrumentId: item.instrumentId,
+            instrumentCode: item.instrumentCode,
+            instrumentName: item.instrumentName,
+            spec: item.spec || null,
+            model: item.model || null,
+            qty: item.qty ?? 1,
+            lineNo: lineNo++
+          }
+          if (item.id) body.id = item.id
+          await http.post(`/md/templates/${templateId}/items`, body)
+        }
+      }
       ElMessage.success(tplDialogMode.value === 'edit' ? '器械包已修改' : '器械包已新增')
       tplDrawerVisible.value = false
       await loadTplPage()
@@ -5274,6 +5753,81 @@ async function deleteTplRow(row) {
   await http.delete(`/md/templates/${row.id}`)
   ElMessage.success('已删除')
   await loadTplPage()
+}
+
+function openTplBarcode(row) {
+  const code = String(row?.templateCode || '').trim()
+  if (!code) {
+    ElMessage.warning('该器械包缺少包编码，无法打码')
+    return
+  }
+  tplBarcodeRow.value = row
+  tplBarcodeError.value = ''
+  tplBarcodeVisible.value = true
+}
+
+function resetTplBarcode() {
+  tplBarcodeRow.value = null
+  tplBarcodeError.value = ''
+  const svg = tplBarcodeSvgRef.value
+  if (svg) svg.innerHTML = ''
+}
+
+function renderTplBarcode() {
+  nextTick(() => {
+    const code = String(tplBarcodeRow.value?.templateCode || '').trim()
+    const svg = tplBarcodeSvgRef.value
+    if (!svg) return
+    svg.innerHTML = ''
+    if (!code) {
+      tplBarcodeError.value = '包编码为空，无法生成条码'
+      return
+    }
+    try {
+      JsBarcode(svg, code, {
+        format: 'CODE128',
+        lineColor: '#111827',
+        width: 2,
+        height: 72,
+        displayValue: true,
+        fontSize: 14,
+        margin: 10,
+        background: '#ffffff'
+      })
+      tplBarcodeError.value = ''
+    } catch (e) {
+      tplBarcodeError.value = e?.message || '条码生成失败'
+    }
+  })
+}
+
+function printTplBarcode() {
+  const code = String(tplBarcodeRow.value?.templateCode || '').trim()
+  const name = String(tplBarcodeRow.value?.templateName || '').trim()
+  const svg = tplBarcodeSvgRef.value
+  if (!code || !svg || tplBarcodeError.value) {
+    ElMessage.warning('暂无可打印的条码')
+    return
+  }
+  const svgHtml = svg.outerHTML
+  const win = window.open('', '_blank', 'width=480,height=360')
+  if (!win) {
+    ElMessage.warning('浏览器拦截了打印窗口，请允许弹窗后重试')
+    return
+  }
+  win.document.write(`<!doctype html><html><head><title>打码-${code}</title>
+<style>
+  body{margin:0;padding:24px;font-family:Microsoft YaHei,sans-serif;color:#111;}
+  .meta{margin-bottom:12px;font-size:13px;line-height:1.6;}
+  .meta div{margin:2px 0;}
+  .barcode{display:flex;justify-content:center;}
+  svg{max-width:100%;height:auto;}
+</style></head><body>
+  <div class="meta"><div>包编码：${code}</div><div>包名称：${name || '-'}</div></div>
+  <div class="barcode">${svgHtml}</div>
+  <script>window.onload=function(){window.focus();window.print();}<\u002fscript>
+</body></html>`)
+  win.document.close()
 }
 
 /** 器械基础档案 */
@@ -7098,12 +7652,348 @@ onMounted(async () => {
   box-sizing: border-box;
   overflow: hidden;
 }
+/* 器械包档案：页面四周与容器间隙均为 3px */
+.md-page--compact {
+  padding: 3px;
+}
 .org-panel {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+/* 器械包档案：对齐常规回收三栏布局（搜索 / 操作 / 明细） */
+.tpl-panel {
+  gap: 3px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+/* 器械包新增/修改弹窗：对齐常规回收「新增单据」全屏内容区部署 */
+.tpl-panel :deep(.tpl-dialog-modal.el-overlay),
+.tpl-panel :deep(.tpl-pick-dialog-modal.el-overlay),
+.tpl-panel :deep(.tpl-barcode-dialog-modal.el-overlay) {
+  position: absolute !important;
+  inset: 0 !important;
+  background-color: transparent !important;
+  z-index: 20 !important;
+}
+.tpl-panel :deep(.tpl-pick-dialog-modal.el-overlay),
+.tpl-panel :deep(.tpl-barcode-dialog-modal.el-overlay) {
+  z-index: 30 !important;
+}
+.tpl-panel :deep(.tpl-dialog-modal .el-overlay-dialog),
+.tpl-panel :deep(.tpl-pick-dialog-modal .el-overlay-dialog) {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  padding: 3px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.tpl-panel :deep(.tpl-barcode-dialog-modal .el-overlay-dialog) {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 3px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.tpl-panel :deep(.tpl-barcode-dialog.el-dialog) {
+  margin: 0 !important;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tpl-panel :deep(.tpl-barcode-dialog .el-dialog__header) {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.tpl-panel :deep(.tpl-barcode-dialog .el-dialog__body) {
+  padding: 12px 16px !important;
+}
+.tpl-panel :deep(.tpl-barcode-dialog .el-dialog__footer) {
+  padding: 8px 16px 14px !important;
+}
+.tpl-barcode-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tpl-barcode-meta {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #303133;
+}
+.tpl-barcode-label {
+  display: inline-block;
+  min-width: 56px;
+  color: #909399;
+  margin-right: 8px;
+}
+.tpl-barcode-canvas-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 110px;
+  padding: 12px;
+  background: #fff;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+}
+.tpl-barcode-svg {
+  max-width: 100%;
+}
+.tpl-barcode-error {
+  color: #f56c6c;
+  font-size: 13px;
+  text-align: center;
+}
+.tpl-panel :deep(.tpl-item-dialog.el-dialog) {
+  position: relative !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  top: auto !important;
+  left: auto !important;
+  transform: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.tpl-panel :deep(.tpl-item-dialog .el-dialog__header) {
+  padding: 0 !important;
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+.tpl-panel :deep(.tpl-item-dialog .el-dialog__header.show-close) {
+  padding-right: 0 !important;
+}
+.tpl-panel :deep(.tpl-item-dialog .el-dialog__body) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 3px !important;
+  display: flex;
+  flex-direction: column;
+}
+.tpl-panel :deep(.tpl-item-dialog .el-dialog__footer) {
+  flex-shrink: 0;
+  padding: 10px 16px !important;
+  border-top: 1px solid #e6eaf0;
+}
+.tpl-panel .tpl-pick-pager {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+.tpl-panel .tpl-pick-pager :deep(.el-pagination) {
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-width: 30px;
+  --el-pagination-button-height: 30px;
+}
+.tpl-panel .add-action-box .tpl-flow-form {
+  flex: 1;
+  min-width: 0;
+}
+.tpl-panel .add-dialog-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 42px;
+  padding: 0 12px 0 16px;
+  margin: 0;
+  background: #d9e8fb;
+  color: #1f2a37;
+  box-sizing: border-box;
+  border-bottom: 1px solid #c5d8f5;
+}
+.tpl-panel .add-dialog-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #1f2a37;
+  line-height: 42px;
+}
+.tpl-panel .add-dialog-close {
+  min-width: 56px;
+  height: 28px;
+  border: 1px solid #ff4d4f;
+  border-radius: 4px;
+  background: #fff;
+  color: #ff4d4f;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+}
+.tpl-panel .add-dialog-close:hover {
+  background: #ff4d4f;
+  color: #fff;
+}
+.tpl-panel .add-dialog-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tpl-panel .add-search-box {
+  flex-shrink: 0;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  padding: 3px;
+  margin: 0;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-sizing: border-box;
+}
+.tpl-panel .add-action-box {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  padding: 3px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-sizing: border-box;
+}
+.tpl-panel .add-form-grid {
+  margin: 0;
+  padding: 0;
+}
+.tpl-panel .add-form-grid :deep(.el-form-item) {
+  margin: 3px 8px 3px 0;
+}
+.tpl-panel .add-field {
+  width: 160px;
+}
+.tpl-panel .add-field-num {
+  width: 120px;
+}
+.tpl-panel .add-field-remark {
+  width: 240px;
+}
+.tpl-panel .tpl-flow-form {
+  width: 100%;
+}
+.tpl-panel .add-dialog-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #e6eaf0;
+  border-radius: 4px;
+  background: #fff;
+}
+.tpl-panel .add-dialog-ft {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+.tpl-panel .md-search-box {
+  flex-shrink: 0;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.tpl-panel .md-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+}
+.tpl-panel .md-search-form :deep(.el-form-item) {
+  margin: 0 10px 6px 0;
+  padding: 0;
+}
+.tpl-panel .md-search-form :deep(.el-form-item__label) {
+  padding-right: 6px;
+}
+.tpl-panel .md-search-input {
+  width: 260px;
+}
+.tpl-panel .md-action-box {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.tpl-panel .md-detail-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  overflow: hidden;
+}
+.tpl-panel .detail-table :deep(.el-table__header th.el-table__cell) {
+  background: #d6e4ff !important;
+  color: #1f2a37;
+  font-weight: 700;
+  border-right: 1px solid #adc6ff !important;
+  border-bottom: 1px solid #91caff !important;
+}
+.tpl-panel .detail-table :deep(.el-table-column--selection .cell) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.tpl-panel .detail-table :deep(.el-table__body td.el-table__cell) {
+  border-right: 1px solid #eef1f5;
+}
+.tpl-panel .detail-table :deep(.el-table__body tr:hover > td.el-table__cell),
+.tpl-panel .detail-table :deep(.el-table__body tr.hover-row > td.el-table__cell),
+.tpl-panel .detail-table :deep(.el-table__fixed-right .el-table__body tr:hover > td.el-table__cell),
+.tpl-panel .detail-table :deep(.el-table__fixed-right .el-table__body tr.hover-row > td.el-table__cell) {
+  background: #d6eaff !important;
+  color: #0b5f8a !important;
+}
+.tpl-panel .detail-table :deep(.el-table__body tr:hover > td.el-table__cell .cell),
+.tpl-panel .detail-table :deep(.el-table__body tr.hover-row > td.el-table__cell .cell) {
+  color: #0b5f8a !important;
+}
+.tpl-panel .detail-pager {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #eef1f5;
+}
+.tpl-panel .detail-pager :deep(.el-pagination) {
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-width: 30px;
+  --el-pagination-button-height: 30px;
 }
 .md-table-wrap {
   flex: 1;

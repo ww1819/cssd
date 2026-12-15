@@ -1,8 +1,11 @@
 package com.cssd.infra.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+
+import java.math.BigDecimal;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -18,4 +21,24 @@ public class CssdPackTemplateItem extends BaseEntity {
     private String spec;
     private String model;
     private Integer qty;
+
+    /** 展示用：来自器械基础档案，不落库 */
+    @TableField(exist = false)
+    private String unitName;
+    @TableField(exist = false)
+    private BigDecimal unitPrice;
+    @TableField(exist = false)
+    private BigDecimal costPrice;
+    @TableField(exist = false)
+    private String manufacturerName;
+    @TableField(exist = false)
+    private String barcode;
+    @TableField(exist = false)
+    private String registerNo;
+    @TableField(exist = false)
+    private String materialName;
+    @TableField(exist = false)
+    private String packRequirement;
+    @TableField(exist = false)
+    private String washMethod;
 }

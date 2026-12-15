@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -102,6 +103,18 @@ public class FlowController {
         return ApiResult.ok(recycleWashPackService.submitRecycle(body));
     }
 
+    /** 预取回收单号，保证常规回收与回收审批使用同一单号规则 */
+    @GetMapping("/recycle/next-bill-no")
+    public ApiResult<?> recycleNextBillNo() {
+        return ApiResult.ok(recycleWashPackService.nextRecycleBillNo());
+    }
+
+    /** 提交后若服务端单号与制单号不一致，纠正为主表/明细单号 */
+    @PostMapping("/recycle/align-bill-no")
+    public ApiResult<?> recycleAlignBillNo(@RequestBody Map<String, Object> body) {
+        return ApiResult.ok(recycleWashPackService.alignRecycleBillNo(body));
+    }
+
     @GetMapping("/recycle")
     public ApiResult<?> recycleList(PageQuery q) {
         return ApiResult.ok(recycleBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
@@ -111,6 +124,58 @@ public class FlowController {
     @GetMapping("/recycle/{id}/items")
     public ApiResult<?> recycleItems(@PathVariable String id) {
         return ApiResult.ok(recycleItemMapper.selectList(new QueryWrapper<CssdRecycleItem>().eq("bill_id", id)));
+    }
+
+    /**
+     * 清理回收单：默认只保留最新一张，其余软删（含明细）。
+     * body.keepBillNo / keepId 可指定保留单。
+     */
+    @PostMapping("/recycle/purge-others")
+    public ApiResult<?> recyclePurgeOthers(@RequestBody(required = false) Map<String, Object> body) {
+        String keepBillNo = body == null || body.get("keepBillNo") == null ? "" : String.valueOf(body.get("keepBillNo")).trim();
+        String keepId = body == null || body.get("keepId") == null ? "" : String.valueOf(body.get("keepId")).trim();
+        List<CssdRecycleBill> all = recycleBillMapper.selectList(
+                new QueryWrapper<CssdRecycleBill>().orderByDesc("recyc_at").orderByDesc("created_at"));
+        if (all == null || all.isEmpty()) {
+            return ApiResult.ok(Map.of("deleted", 0, "keptBillNo", ""));
+        }
+        CssdRecycleBill keep = null;
+        if (!keepBillNo.isEmpty()) {
+            keep = all.stream().filter(b -> keepBillNo.equals(b.getBillNo())).findFirst().orElse(null);
+        }
+        if (keep == null && !keepId.isEmpty()) {
+            keep = all.stream().filter(b -> keepId.equals(b.getId())).findFirst().orElse(null);
+        }
+        if (keep == null) {
+            keep = all.get(0);
+        }
+        int deleted = 0;
+        for (CssdRecycleBill bill : all) {
+            if (bill.getId() != null && bill.getId().equals(keep.getId())) {
+                continue;
+            }
+            recycleItemMapper.delete(new QueryWrapper<CssdRecycleItem>().eq("bill_id", bill.getId()));
+            recycleBillMapper.deleteById(bill.getId());
+            deleted++;
+        }
+        return ApiResult.ok(Map.of("deleted", deleted, "keptBillNo", keep.getBillNo() == null ? "" : keep.getBillNo()));
+    }
+
+    /** 回收审批：未审核(submitted) -> 已审核 */
+    @PostMapping("/recycle/{id}/approve")
+    public ApiResult<?> recycleApprove(@PathVariable String id) {
+        CssdRecycleBill bill = recycleBillMapper.selectById(id);
+        if (bill == null || (bill.getIsDeleted() != null && bill.getIsDeleted() == 1)) {
+            throw new com.cssd.common.BizException(404, "回收单不存在");
+        }
+        String raw = bill.getBillStatus() == null ? "" : bill.getBillStatus().trim();
+        String st = raw.toLowerCase();
+        if (!"submitted".equals(st) && !"已提交".equals(raw) && !"未审核".equals(raw)) {
+            throw new com.cssd.common.BizException(400, "仅未审核单据可审核");
+        }
+        bill.setBillStatus("approved");
+        recycleBillMapper.updateById(bill);
+        return ApiResult.ok(bill);
     }
 
     @PostMapping("/wash")

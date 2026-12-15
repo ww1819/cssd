@@ -15,8 +15,10 @@ http.interceptors.response.use((res) => {
   }
   return body
 }, (err) => {
-  const msg = err.response?.data?.message || err.message || '网络错误'
-  ElMessage.error(msg)
+  if (!err?.config?.silent) {
+    const msg = err.response?.data?.message || err.message || '网络错误'
+    ElMessage.error(msg)
+  }
   if (err.response?.status === 401) {
     localStorage.removeItem('cssd_token')
     if (!location.hash.includes('/login')) location.hash = '#/login'

@@ -722,6 +722,15 @@ public class MdController {
                     .or().like("manufacturer_name", kw).or().like("vendor_name", kw)
                     .or().like("instrument_category", kw).or().like("instrument_type", kw));
         }
+        if (q.getInstrumentName() != null && !q.getInstrumentName().isBlank()) {
+            w.like("instrument_name", q.getInstrumentName().trim());
+        }
+        if (q.getManufacturerName() != null && !q.getManufacturerName().isBlank()) {
+            w.like("manufacturer_name", q.getManufacturerName().trim());
+        }
+        if (q.getBarcode() != null && !q.getBarcode().isBlank()) {
+            w.like("barcode", q.getBarcode().trim());
+        }
         long page = q.getPage() < 1 ? 1 : q.getPage();
         long size = q.getSize() < 1 ? 20 : q.getSize();
         return ApiResult.ok(instrumentMapper.selectPage(new Page<>(page, size), w));
@@ -900,6 +909,10 @@ public class MdController {
                     .or().like("pack_category", kw).or().like("owner_dept_name", kw)
                     .or().like("material_name", kw));
         }
+        if (q.getDeptId() != null && !q.getDeptId().isBlank()) {
+            w.eq("owner_dept_id", q.getDeptId().trim());
+            w.and(x -> x.eq("is_active", 1).or().isNull("is_active"));
+        }
         long page = q.getPage() < 1 ? 1 : q.getPage();
         long size = q.getSize() < 1 ? 20 : q.getSize();
         return ApiResult.ok(templateMapper.selectPage(new Page<>(page, size), w));
@@ -910,9 +923,39 @@ public class MdController {
         CssdPackTemplate t = templateMapper.selectById(id);
         if (t == null) throw new com.cssd.common.BizException(404, "器械包不存在");
         requireOrgAccess(t.getOrgId());
-        return ApiResult.ok(Map.of("template", t, "items", templateItemMapper.selectList(
+        List<CssdPackTemplateItem> items = templateItemMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CssdPackTemplateItem>()
-                        .eq(CssdPackTemplateItem::getTemplateId, id).orderByAsc(CssdPackTemplateItem::getLineNo))));
+                        .eq(CssdPackTemplateItem::getTemplateId, id).orderByAsc(CssdPackTemplateItem::getLineNo));
+        fillTemplateItemInstrumentSnapshot(items);
+        return ApiResult.ok(Map.of("template", t, "items", items));
+    }
+
+    /** 明细补充器械基础档案中的单位/单价/厂家/条码（展示用） */
+    private void fillTemplateItemInstrumentSnapshot(List<CssdPackTemplateItem> items) {
+        if (items == null || items.isEmpty()) return;
+        List<String> ids = items.stream()
+                .map(CssdPackTemplateItem::getInstrumentId)
+                .filter(x -> x != null && !x.isBlank())
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) return;
+        Map<String, CssdInstrument> byId = instrumentMapper.selectBatchIds(ids).stream()
+                .collect(java.util.stream.Collectors.toMap(CssdInstrument::getId, x -> x, (a, b) -> a));
+        for (CssdPackTemplateItem item : items) {
+            CssdInstrument inst = byId.get(item.getInstrumentId());
+            if (inst == null) continue;
+            item.setUnitName(inst.getUnitName());
+            item.setCostPrice(inst.getCostPrice());
+            item.setUnitPrice(inst.getCostPrice());
+            item.setManufacturerName(inst.getManufacturerName());
+            item.setBarcode(inst.getBarcode());
+            item.setRegisterNo(inst.getRegisterNo());
+            item.setMaterialName(inst.getMaterialName());
+            item.setPackRequirement(inst.getPackRequirement());
+            item.setWashMethod(inst.getWashMethod());
+            if (item.getSpec() == null || item.getSpec().isBlank()) item.setSpec(inst.getSpec());
+            if (item.getModel() == null || item.getModel().isBlank()) item.setModel(inst.getModel());
+        }
     }
 
     @PostMapping("/templates")
@@ -932,6 +975,16 @@ public class MdController {
         if (e.getPackCategory() == null || e.getPackCategory().isBlank()) {
             throw new com.cssd.common.BizException(400, "请选择包类别");
         }
+        if (e.getOwnerDeptId() == null || e.getOwnerDeptId().isBlank()) {
+            throw new com.cssd.common.BizException(400, "请选择科室");
+        }
+        CssdDept ownerDept = deptMapper.selectById(e.getOwnerDeptId());
+        if (ownerDept == null) {
+            throw new com.cssd.common.BizException(400, "科室不存在");
+        }
+        requireOrgAccess(resolveDeptOrgId(ownerDept.getCampusId()));
+        e.setOwnerDeptCode(ownerDept.getDeptCode());
+        e.setOwnerDeptName(ownerDept.getDeptName());
         String initials = PinyinCodeUtil.initials(e.getTemplateName());
         e.setNamePinyin(initials);
         if (e.getShortCode() == null || e.getShortCode().isBlank()) {

@@ -5,7 +5,7 @@
         <span class="logo-mark" aria-hidden="true">
           <img class="logo-img" src="/aisipute-icon.ico" alt="CSSD" width="28" height="28" />
         </span>
-        <span v-show="!asideCollapsed" class="logo-text">CSSD 追溯</span>
+        <span v-show="!asideCollapsed" class="logo-text">消毒供应追溯系统</span>
       </div>
       <nav class="nav">
         <div
@@ -187,7 +187,13 @@
         </div>
       </div>
 
-      <el-main class="main"><router-view /></el-main>
+      <el-main class="main">
+        <router-view v-slot="{ Component }">
+          <keep-alive :max="30">
+            <component :is="Component" v-if="Component" :key="currentViewKey" />
+          </keep-alive>
+        </router-view>
+      </el-main>
     </el-container>
 
     <el-dialog
@@ -227,7 +233,7 @@
   </el-container>
 </template>
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -353,9 +359,9 @@ const mdTitles = {
 
 const recycleTitles = {
   regular: '常规回收',
-  manage: '回收管理',
+  manage: '回收审批',
   'ext-recycle': '外器回收',
-  'ext-bill': '外器单据回收',
+  'ext-bill': '回收查询',
   'ext-manage': '外器管理',
   'return-reg': '退包登记',
   'return-manage': '退包管理'
@@ -392,9 +398,9 @@ const allMenus = [
         authId: 'recycle',
         items: [
           { label: '常规回收', path: '/recycle', tab: 'regular', authId: 'recycle-regular' },
-          { label: '回收管理', path: '/recycle', tab: 'manage', authId: 'recycle-manage' },
           { label: '外器回收', path: '/recycle', tab: 'ext-recycle', authId: 'recycle-ext-recycle' },
-          { label: '外器单据回收', path: '/recycle', tab: 'ext-bill', authId: 'recycle-ext-bill' },
+          { label: '回收审批', path: '/recycle', tab: 'manage', authId: 'recycle-manage' },
+          { label: '回收查询', path: '/recycle', tab: 'ext-bill', authId: 'recycle-ext-bill' },
           { label: '外器管理', path: '/recycle', tab: 'ext-manage', authId: 'recycle-ext-manage' },
           { label: '退包登记', path: '/recycle', tab: 'return-reg', authId: 'recycle-return-reg' },
           { label: '退包管理', path: '/recycle', tab: 'return-manage', authId: 'recycle-return-manage' }
@@ -526,6 +532,17 @@ function tabKey(path, query = {}) {
   return path
 }
 
+/** 顶部页签切换保留页面；左侧菜单再次打开则刷新（抬高 epoch 强制重建） */
+const viewEpoch = reactive({})
+const currentViewKey = computed(() => {
+  const key = tabKey(route.path, route.query)
+  return `${key}__${viewEpoch[key] || 0}`
+})
+function bumpView(path, query = {}) {
+  const key = tabKey(path, query)
+  viewEpoch[key] = (viewEpoch[key] || 0) + 1
+}
+
 /** 按登录账号绑定的菜单授权过滤侧栏；无授权数据则显示全部（演示账号） */
 const menus = computed(() => {
   const set = readMenuAuthSet()
@@ -633,6 +650,7 @@ watch(
 )
 
 function activateTab(t) {
+  // 顶部页签切换：不 bump，走 keep-alive 缓存
   router.push({ path: t.path, query: t.query })
 }
 function closeTab(t) {
@@ -640,6 +658,7 @@ function closeTab(t) {
   if (idx < 0) return
   const wasActive = activeKey.value === t.key
   openTabs.value.splice(idx, 1)
+  delete viewEpoch[t.key]
   if (!openTabs.value.length) {
     const home = defaultHomeTab()
     ensureTab(home.path, home.query)
@@ -652,6 +671,7 @@ function closeTab(t) {
   }
 }
 function goHome() {
+  // 顶部首页按钮：同页签切换，保留状态
   router.push('/station')
 }
 
@@ -702,17 +722,25 @@ function onLeave() {
 }
 
 function onClickMain(item) {
-  if (item.groups) {
-    const first = item.groups[0]?.items?.[0]
-    if (first) {
-      const path = first.path || item.path
-      const query = first.tab ? { tab: first.tab } : {}
-      router.push({ path, query })
+  // 有子菜单：点击只展开飞出菜单，不直接打开页面
+  if (item.groups?.length) {
+    clearTimeout(leaveTimer)
+    if (flyKey.value === item.path) {
+      flyKey.value = null
       return
     }
-    if (item.path !== '/supply') router.push(item.path)
+    flyKey.value = item.path
+    nextTick(() => {
+      const rows = document.querySelectorAll('.nav-row')
+      const idx = menus.value.findIndex(m => m.path === item.path)
+      const row = rows[idx]
+      if (row) placeFlyout(row)
+    })
     return
   }
+  flyKey.value = null
+  // 左侧菜单打开：强制刷新该页
+  bumpView(item.path, {})
   router.push(item.path)
 }
 
@@ -720,6 +748,8 @@ function goSub(parent, sub) {
   flyKey.value = null
   const path = sub.path || parent.path
   const query = sub.tab ? { tab: sub.tab } : {}
+  // 左侧菜单树打开：强制刷新该页
+  bumpView(path, query)
   router.push({ path, query })
 }
 
@@ -814,8 +844,8 @@ function logout() {
   border-radius: 10px;
   color: var(--ink);
   text-decoration: none;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
   box-sizing: border-box;
   transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
@@ -1148,7 +1178,7 @@ function logout() {
   height: 32px;
   padding: 0 14px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
@@ -1223,21 +1253,26 @@ function logout() {
   border-bottom: 1px solid #e8eef0;
   color: var(--brand-dark);
   font-weight: 650;
-  font-size: 14px;
+  font-size: 16px;
 }
 .fly-head .el-icon { color: var(--brand); }
 .fly-link {
   display: block;
   padding: 8px 6px;
   color: #4a6270;
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
   border-radius: 6px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transform-origin: left center;
+  transition: background 0.15s ease, color 0.15s ease, font-size 0.15s ease, transform 0.15s ease, font-weight 0.15s ease;
 }
 .fly-link:hover {
   background: var(--brand-soft);
   color: var(--brand);
+  font-size: 17px;
+  font-weight: 700;
+  transform: scale(1.06);
 }
 .fly-link.active {
   color: var(--brand);
