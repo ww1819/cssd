@@ -664,11 +664,12 @@
               height="100%"
               class="detail-table"
               @selection-change="onSelectionChange"
+              @sort-change="onRegisterSortChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
               <el-table-column type="index" label="序号" width="64" align="center" :index="itemIndex" fixed />
-              <el-table-column prop="billNo" label="单号" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="deptName" label="回收科室" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="billNo" label="单号" min-width="160" sortable="custom" show-overflow-tooltip />
+              <el-table-column prop="deptName" label="回收科室" min-width="120" sortable="custom" show-overflow-tooltip />
               <el-table-column prop="createdByName" label="制单人" min-width="100" show-overflow-tooltip />
               <el-table-column label="制单日期" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatCreatedAt(row.createdAt) }}</template>
@@ -804,11 +805,12 @@
               height="100%"
               class="detail-table"
               @selection-change="onManageSelectionChange"
+              @sort-change="onManageSortChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
               <el-table-column type="index" label="序号" width="64" align="center" :index="manageItemIndex" fixed />
-              <el-table-column prop="billNo" label="单号" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="deptName" label="回收科室" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="billNo" label="单号" min-width="160" sortable="custom" show-overflow-tooltip />
+              <el-table-column prop="deptName" label="回收科室" min-width="120" sortable="custom" show-overflow-tooltip />
               <el-table-column prop="createdByName" label="制单人" min-width="100" show-overflow-tooltip />
               <el-table-column label="制单日期" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatCreatedAt(row.createdAt || row.recycAt) }}</template>
@@ -1049,8 +1051,7 @@
                 />
               </el-form-item>
               <el-form-item label="状态">
-                <el-select v-model="queryBill.status" clearable placeholder="全部" class="search-ctl search-ctl--date">
-                  <el-option label="未审核" :value="BILL_STATUS.SUBMITTED" />
+                <el-select v-model="queryBill.status" clearable placeholder="已审核" class="search-ctl search-ctl--date" disabled>
                   <el-option label="已审核" :value="BILL_STATUS.APPROVED" />
                 </el-select>
               </el-form-item>
@@ -1073,11 +1074,12 @@
               class="detail-table"
               row-key="_detailKey"
               @selection-change="onQueryDetailSelectionChange"
+              @sort-change="onQueryDetailSortChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
               <el-table-column type="index" label="序号" width="64" align="center" :index="queryDetailIndex" fixed />
-              <el-table-column prop="billNo" label="单号" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="deptName" label="回收科室" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="billNo" label="单号" min-width="160" sortable="custom" show-overflow-tooltip />
+              <el-table-column prop="deptName" label="回收科室" min-width="120" sortable="custom" show-overflow-tooltip />
               <el-table-column prop="createdByName" label="制单人" min-width="100" show-overflow-tooltip />
               <el-table-column label="制单日期" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatCreatedAt(row.createdAt || row.recycAt) }}</template>
@@ -1128,10 +1130,11 @@
               show-summary
               :summary-method="querySummaryMethod"
               @selection-change="onQuerySummarySelectionChange"
+              @sort-change="onQuerySummarySortChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
               <el-table-column type="index" label="序号" width="64" align="center" :index="querySummaryIndex" fixed />
-              <el-table-column prop="deptName" label="回收科室" min-width="140" show-overflow-tooltip />
+              <el-table-column prop="deptName" label="回收科室" min-width="140" sortable="custom" show-overflow-tooltip />
               <el-table-column prop="billCount" label="单据数" width="90" align="center" />
               <el-table-column prop="qty" label="数量合计" width="100" align="center" />
               <el-table-column label="金额合计" width="120" align="right" header-align="center">
@@ -1259,6 +1262,14 @@ const managePage = ref(1)
 const managePageSize = ref(10)
 const manageSelected = ref([])
 const managePanelRef = ref(null)
+const registerSortProp = ref('')
+const registerSortOrder = ref('')
+const manageSortProp = ref('')
+const manageSortOrder = ref('')
+const queryDetailSortProp = ref('')
+const queryDetailSortOrder = ref('')
+const querySummarySortProp = ref('')
+const querySummarySortOrder = ref('')
 /** 查看弹窗挂载到当前可见内容区，避免 append-to-body 跑出工作区 */
 const manageViewAppendEl = computed(() => {
   if (active.value === 'manage' && managePanelRef.value) return managePanelRef.value
@@ -1910,6 +1921,47 @@ function rowDateKey(row) {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : ''
 }
 
+function compareTextAsc(a, b, prop) {
+  return String(a?.[prop] ?? '').localeCompare(String(b?.[prop] ?? ''), 'zh-CN', { numeric: true, sensitivity: 'base' })
+}
+
+function sortRowsByProp(rows, prop, order, defaultSorter) {
+  const list = [...(rows || [])]
+  if (!prop || !order) {
+    return defaultSorter ? defaultSorter(list) : list
+  }
+  const dir = order === 'ascending' ? 1 : -1
+  list.sort((a, b) => {
+    const cmp = compareTextAsc(a, b, prop)
+    return cmp === 0 ? 0 : cmp * dir
+  })
+  return list
+}
+
+function onRegisterSortChange({ prop, order }) {
+  registerSortProp.value = prop || ''
+  registerSortOrder.value = order || ''
+  page.value = 1
+}
+
+function onManageSortChange({ prop, order }) {
+  manageSortProp.value = prop || ''
+  manageSortOrder.value = order || ''
+  managePage.value = 1
+}
+
+function onQueryDetailSortChange({ prop, order }) {
+  queryDetailSortProp.value = prop || ''
+  queryDetailSortOrder.value = order || ''
+  queryDetailPage.value = 1
+}
+
+function onQuerySummarySortChange({ prop, order }) {
+  querySummarySortProp.value = prop || ''
+  querySummarySortOrder.value = order || ''
+  querySummaryPage.value = 1
+}
+
 const filteredItems = computed(() => {
   let rows = items.value || []
   const q = appliedQuery.value || {}
@@ -1934,13 +1986,14 @@ const filteredItems = computed(() => {
   if (q.status) {
     rows = rows.filter((r) => formatBillStatus(r.status) === formatBillStatus(q.status))
   }
-  // 最新制单在上
-  return [...rows].sort((a, b) => {
-    const ta = Date.parse(a?.createdAt || '') || 0
-    const tb = Date.parse(b?.createdAt || '') || 0
-    if (tb !== ta) return tb - ta
-    return String(b?.billNo || '').localeCompare(String(a?.billNo || ''))
-  })
+  return sortRowsByProp(rows, registerSortProp.value, registerSortOrder.value, (list) =>
+    list.sort((a, b) => {
+      const ta = Date.parse(a?.createdAt || '') || 0
+      const tb = Date.parse(b?.createdAt || '') || 0
+      if (tb !== ta) return tb - ta
+      return String(b?.billNo || '').localeCompare(String(a?.billNo || ''))
+    })
+  )
 })
 
 const pagedItems = computed(() => {
@@ -1996,7 +2049,14 @@ const filteredManageList = computed(() => {
   if (q.status) {
     rows = rows.filter((r) => formatBillStatus(r.billStatus) === formatBillStatus(q.status))
   }
-  return rows
+  return sortRowsByProp(rows, manageSortProp.value, manageSortOrder.value, (list) =>
+    list.sort((a, b) => {
+      const ta = Date.parse(a?.createdAt || a?.recycAt || '') || 0
+      const tb = Date.parse(b?.createdAt || b?.recycAt || '') || 0
+      if (tb !== ta) return tb - ta
+      return String(b?.billNo || '').localeCompare(String(a?.billNo || ''))
+    })
+  )
 })
 
 const pagedManageList = computed(() => {
@@ -2029,8 +2089,36 @@ function onManageSelectionChange(rows) {
   manageSelected.value = rows || []
 }
 
+/** 从本地草稿按单号补全下收人/核对人/接收人（历史单服务端尚未落库时） */
+function mergeRecyclePartiesFromLocal(rows) {
+  const byNo = new Map()
+  for (const kind of ['regular', 'ext']) {
+    for (const r of loadRegisterBillsFromStorage(kind)) {
+      const no = String(r?.billNo || '').trim()
+      if (!no) continue
+      byNo.set(no, r)
+    }
+  }
+  for (const bill of rows || []) {
+    const no = String(bill?.billNo || '').trim()
+    const local = no ? byNo.get(no) : null
+    if (local) {
+      bill.senderId = bill.senderId || local.senderId || ''
+      bill.senderName = bill.senderName || local.senderName || staffName(local.senderId) || ''
+      bill.checkerId = bill.checkerId || local.checkerId || ''
+      bill.checkerName = bill.checkerName || local.checkerName || staffName(local.checkerId) || ''
+      bill.receiverId = bill.receiverId || local.receiverId || ''
+      bill.receiverName = bill.receiverName || local.receiverName || staffName(local.receiverId) || ''
+    }
+    bill.senderName = bill.senderName || staffName(bill.senderId) || ''
+    bill.checkerName = bill.checkerName || staffName(bill.checkerId) || ''
+    bill.receiverName = bill.receiverName || staffName(bill.receiverId) || ''
+  }
+}
+
 async function enrichManageList(rows) {
   const listRows = rows || []
+  mergeRecyclePartiesFromLocal(listRows)
   const tplCache = new Map()
   await Promise.all(
     listRows.map(async (bill) => {
@@ -2040,9 +2128,6 @@ async function enrichManageList(rows) {
         const arr = Array.isArray(items) ? items : []
         bill.createdByName = bill.createdByName || bill.recycStaffName || ''
         bill.createdAt = bill.createdAt || bill.recycAt || ''
-        bill.senderName = bill.senderName || ''
-        bill.checkerName = bill.checkerName || ''
-        bill.receiverName = bill.receiverName || ''
         bill.urgentFlag = arr.some((x) => Number(x.urgentFlag) === 1) ? 1 : 0
         bill.infectFlag = arr.some((x) => Number(x.contaminationFlag || x.infectFlag) === 1) ? 1 : 0
         bill.productItems = arr
@@ -2281,17 +2366,22 @@ const filteredQueryBills = computed(() => {
   })
 })
 
-/** 明细表：按包展开（一单多包 → 多行） */
+/** 明细表：仅已审核；按包展开（一单多包 → 多行） */
 const filteredQueryDetail = computed(() => {
-  const expanded = expandQueryDetailRows(filteredQueryBills.value)
-  return expanded.sort((a, b) => {
-    const ta = Date.parse(a?.createdAt || a?.recycAt || '') || 0
-    const tb = Date.parse(b?.createdAt || b?.recycAt || '') || 0
-    if (tb !== ta) return tb - ta
-    const bn = String(b?.billNo || '').localeCompare(String(a?.billNo || ''))
-    if (bn) return bn
-    return String(a?.packCode || '').localeCompare(String(b?.packCode || ''))
-  })
+  const approvedBills = (filteredQueryBills.value || []).filter(
+    (r) => formatBillStatus(r.billStatus) === BILL_STATUS.APPROVED
+  )
+  const expanded = expandQueryDetailRows(approvedBills)
+  return sortRowsByProp(expanded, queryDetailSortProp.value, queryDetailSortOrder.value, (list) =>
+    list.sort((a, b) => {
+      const ta = Date.parse(a?.createdAt || a?.recycAt || '') || 0
+      const tb = Date.parse(b?.createdAt || b?.recycAt || '') || 0
+      if (tb !== ta) return tb - ta
+      const bn = String(b?.billNo || '').localeCompare(String(a?.billNo || ''))
+      if (bn) return bn
+      return String(a?.packCode || '').localeCompare(String(b?.packCode || ''))
+    })
+  )
 })
 
 const pagedQueryDetail = computed(() => {
@@ -2330,9 +2420,10 @@ const filteredQuerySummary = computed(() => {
     if (row.urgentFlag) g.urgentCount += 1
     if (row.infectFlag) g.infectCount += 1
   }
-  return [...map.values()]
-    .map((g) => ({ ...g, amount: Number(g.amount.toFixed(2)) }))
-    .sort((a, b) => String(a.deptName || '').localeCompare(String(b.deptName || ''), 'zh-CN'))
+  const rows = [...map.values()].map((g) => ({ ...g, amount: Number(g.amount.toFixed(2)) }))
+  return sortRowsByProp(rows, querySummarySortProp.value, querySummarySortOrder.value, (list) =>
+    list.sort((a, b) => String(a.deptName || '').localeCompare(String(b.deptName || ''), 'zh-CN'))
+  )
 })
 
 const pagedQuerySummary = computed(() => {
@@ -3606,6 +3697,12 @@ async function submit() {
         billNo: clientBillNo,
         deptId: row.deptId || deptId.value,
         remark: row.remark || '',
+        senderId: row.senderId || '',
+        senderName: row.senderName || staffName(row.senderId) || '',
+        checkerId: row.checkerId || '',
+        checkerName: row.checkerName || staffName(row.checkerId) || '',
+        receiverId: row.receiverId || '',
+        receiverName: row.receiverName || staffName(row.receiverId) || '',
         items: submitItems
       })
       const serverBillNo = String(res?.data?.billNo || '').trim()

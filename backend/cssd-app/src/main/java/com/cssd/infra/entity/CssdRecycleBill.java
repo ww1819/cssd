@@ -21,6 +21,18 @@ public class CssdRecycleBill extends BaseEntity {
     private String recycStaffId;
     private String recycStaffNo;
     private String recycStaffName;
+    /** 下收人 */
+    private String senderId;
+    private String senderNo;
+    private String senderName;
+    /** 核对人 */
+    private String checkerId;
+    private String checkerNo;
+    private String checkerName;
+    /** 接收人 */
+    private String receiverId;
+    private String receiverNo;
+    private String receiverName;
     private String applyBillId;
     private String applyBillNo;
     private String sourceKind;

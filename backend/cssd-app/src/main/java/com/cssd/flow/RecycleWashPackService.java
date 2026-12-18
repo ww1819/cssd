@@ -12,6 +12,7 @@ import com.cssd.infra.entity.CssdPackTemplate;
 import com.cssd.infra.entity.CssdPackTemplateItem;
 import com.cssd.infra.entity.CssdRecycleBill;
 import com.cssd.infra.entity.CssdRecycleItem;
+import com.cssd.infra.entity.CssdStaff;
 import com.cssd.infra.entity.CssdWashBatch;
 import com.cssd.infra.entity.CssdWashItem;
 import com.cssd.infra.mapper.CssdBasketMapper;
@@ -23,12 +24,18 @@ import com.cssd.infra.mapper.CssdPackTemplateItemMapper;
 import com.cssd.infra.mapper.CssdPackTemplateMapper;
 import com.cssd.infra.mapper.CssdRecycleBillMapper;
 import com.cssd.infra.mapper.CssdRecycleItemMapper;
+import com.cssd.infra.mapper.CssdStaffMapper;
 import com.cssd.infra.mapper.CssdWashBatchMapper;
 import com.cssd.infra.mapper.CssdWashItemMapper;
 import com.cssd.security.LoginUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
@@ -46,13 +53,15 @@ public class RecycleWashPackService {
     private final CssdWashItemMapper washItemMapper;
     private final CssdDeviceMapper deviceMapper;
     private final CssdDeviceProgramMapper programMapper;
+    private final CssdStaffMapper staffMapper;
 
     public RecycleWashPackService(FlowSupport support, CssdRecycleBillMapper recycleBillMapper,
                                   CssdRecycleItemMapper recycleItemMapper, CssdPackInstanceMapper instanceMapper,
                                   CssdPackInstanceItemMapper instanceItemMapper, CssdPackTemplateMapper templateMapper,
                                   CssdPackTemplateItemMapper templateItemMapper, CssdBasketMapper basketMapper,
                                   CssdWashBatchMapper washBatchMapper, CssdWashItemMapper washItemMapper,
-                                  CssdDeviceMapper deviceMapper, CssdDeviceProgramMapper programMapper) {
+                                  CssdDeviceMapper deviceMapper, CssdDeviceProgramMapper programMapper,
+                                  CssdStaffMapper staffMapper) {
         this.support = support;
         this.recycleBillMapper = recycleBillMapper;
         this.recycleItemMapper = recycleItemMapper;
@@ -65,6 +74,7 @@ public class RecycleWashPackService {
         this.washItemMapper = washItemMapper;
         this.deviceMapper = deviceMapper;
         this.programMapper = programMapper;
+        this.staffMapper = staffMapper;
     }
 
     public String nextRecycleBillNo() {
@@ -153,6 +163,7 @@ public class RecycleWashPackService {
             bill.setRecycStaffName(user.getStaffName());
             bill.setSourceKind("web");
             bill.setRemark(str(body.get("remark")));
+            fillRecycleParties(bill, body);
             recycleBillMapper.updateById(bill);
             recycleItemMapper.delete(new LambdaQueryWrapper<CssdRecycleItem>()
                     .eq(CssdRecycleItem::getBillId, bill.getId()));
@@ -174,6 +185,7 @@ public class RecycleWashPackService {
             bill.setRecycStaffName(user.getStaffName());
             bill.setSourceKind("web");
             bill.setRemark(str(body.get("remark")));
+            fillRecycleParties(bill, body);
             recycleBillMapper.insert(bill);
         }
 
@@ -265,6 +277,15 @@ public class RecycleWashPackService {
         batch.setOperatorId(user.getStaffId());
         batch.setOperatorNo(user.getStaffNo());
         batch.setOperatorName(user.getStaffName());
+        batch.setRemark(str(body.get("remark")));
+        OffsetDateTime startedAt = parseDateTime(str(body.get("startTime")));
+        OffsetDateTime finishedAt = parseDateTime(str(body.get("endTime")));
+        if (startedAt != null) {
+            batch.setStartedAt(startedAt);
+        }
+        if (finishedAt != null) {
+            batch.setFinishedAt(finishedAt);
+        }
         washBatchMapper.insert(batch);
         List<String> recycleItemIds = (List<String>) body.get("recycleItemIds");
         if (recycleItemIds == null || recycleItemIds.isEmpty()) {
@@ -532,6 +553,41 @@ public class RecycleWashPackService {
         }
     }
 
+    /** 下收人 / 核对人 / 接收人：优先按人员主数据补全工号姓名，否则用前端快照 */
+    private void fillRecycleParties(CssdRecycleBill bill, Map<String, Object> body) {
+        PartySnapshot sender = resolveParty(str(body.get("senderId")), str(body.get("senderName")), str(body.get("senderNo")));
+        bill.setSenderId(sender.id);
+        bill.setSenderNo(sender.no);
+        bill.setSenderName(sender.name);
+
+        PartySnapshot checker = resolveParty(str(body.get("checkerId")), str(body.get("checkerName")), str(body.get("checkerNo")));
+        bill.setCheckerId(checker.id);
+        bill.setCheckerNo(checker.no);
+        bill.setCheckerName(checker.name);
+
+        PartySnapshot receiver = resolveParty(str(body.get("receiverId")), str(body.get("receiverName")), str(body.get("receiverNo")));
+        bill.setReceiverId(receiver.id);
+        bill.setReceiverNo(receiver.no);
+        bill.setReceiverName(receiver.name);
+    }
+
+    private PartySnapshot resolveParty(String id, String name, String no) {
+        String sid = id == null || id.isBlank() ? null : id.trim();
+        String sname = name == null || name.isBlank() ? null : name.trim();
+        String sno = no == null || no.isBlank() ? null : no.trim();
+        if (sid != null) {
+            CssdStaff staff = staffMapper.selectById(sid);
+            if (staff != null) {
+                return new PartySnapshot(staff.getId(),
+                        staff.getStaffNo() != null ? staff.getStaffNo() : sno,
+                        staff.getStaffName() != null ? staff.getStaffName() : sname);
+            }
+        }
+        return new PartySnapshot(sid, sno, sname);
+    }
+
+    private record PartySnapshot(String id, String no, String name) {}
+
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
     }
@@ -547,6 +603,24 @@ public class RecycleWashPackService {
             return Integer.parseInt(String.valueOf(o));
         } catch (NumberFormatException e) {
             return def;
+        }
+    }
+
+    private static OffsetDateTime parseDateTime(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String s = raw.trim();
+        try {
+            return OffsetDateTime.parse(s);
+        } catch (DateTimeParseException ignore) {
+            /* fall through */
+        }
+        try {
+            LocalDateTime ldt = LocalDateTime.parse(s, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            return ldt.atZone(ZoneId.systemDefault()).toOffsetDateTime();
+        } catch (DateTimeParseException ignore) {
+            return null;
         }
     }
 }

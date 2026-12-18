@@ -15,11 +15,11 @@
               />
             </el-form-item>
             <el-form-item label="清洗机">
-              <el-select v-model="query.deviceId" clearable filterable placeholder="全部" class="search-ctl search-ctl--dept">
+              <el-select v-model="query.deviceId" clearable filterable placeholder="全部清洗机" class="search-ctl search-ctl--bill">
                 <el-option
                   v-for="d in devices"
                   :key="d.id"
-                  :label="(d.deviceNo || '') + ' ' + (d.deviceName || '')"
+                  :label="d.deviceName || d.deviceNo || d.id"
                   :value="d.id"
                 />
               </el-select>
@@ -62,8 +62,267 @@
 
         <div class="action-box">
           <el-button type="primary" @click="openCreateDialog">新建清洗批</el-button>
+          <el-button type="success" :disabled="!selectedDrafts.length" @click="startSelectedDrafts">开始清洗</el-button>
           <el-button :icon="Refresh" @click="reload">刷新</el-button>
         </div>
+
+        <!-- 新建清洗批 -->
+        <el-dialog
+          v-model="createVisible"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="washPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="wash-dialog-modal"
+          class="add-item-dialog"
+          @closed="resetCreateForm"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">新建清洗批</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="createVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="add-dialog-main">
+            <div class="add-search-box">
+              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
+                <el-form-item label="开始时间">
+                  <el-date-picker
+                    v-model="form.startTime"
+                    type="datetime"
+                    placeholder="开始时间"
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    class="add-field add-field--datetime"
+                  />
+                </el-form-item>
+                <el-form-item label="结束时间">
+                  <el-date-picker
+                    v-model="form.endTime"
+                    type="datetime"
+                    placeholder="结束时间"
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    class="add-field add-field--datetime"
+                  />
+                </el-form-item>
+                <el-form-item label="清洗架">
+                  <el-select v-model="form.deviceId" filterable placeholder="请选择清洗架" class="add-field" @change="onDeviceChange">
+                    <el-option
+                      v-for="d in devices"
+                      :key="d.id"
+                      :label="d.deviceName || d.deviceNo || d.id"
+                      :value="d.id"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="消毒包">
+                  <el-input v-model="form.sterilePack" clearable placeholder="消毒包" class="add-field" />
+                </el-form-item>
+                <el-form-item label="程序">
+                  <el-select v-model="form.programId" filterable placeholder="请选择程序" class="add-field">
+                    <el-option
+                      v-for="p in programs"
+                      :key="p.id"
+                      :label="p.programName"
+                      :value="p.id"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="备注" class="add-form-remark">
+                  <el-input v-model="form.remark" clearable placeholder="备注" class="add-field-remark" />
+                </el-form-item>
+              </el-form>
+            </div>
+            <div class="add-action-box">
+              <el-button type="primary" :icon="Plus" @click="openRefBillDialog">引用回收单</el-button>
+            </div>
+            <div class="pack-cfg-body bill-detail-body">
+              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    ref="linkedTableRef"
+                    :data="linkedPacks"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="请点击「引用回收单」添加"
+                    highlight-current-row
+                    @row-click="onLinkedPackClick"
+                    @current-change="onLinkedCurrentChange"
+                  >
+                    <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
+                    <el-table-column prop="code" label="包编码" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="name" label="包名称" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="category" label="包类别" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="dept" label="科室" min-width="100" show-overflow-tooltip />
+                    <el-table-column label="操作" width="70" align="center" fixed="right">
+                      <template #default="{ row }">
+                        <el-button type="danger" link size="small" @click.stop="removeLinkedPack(row.id)">删除</el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+              </div>
+              <div class="pack-cfg-main">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    :data="linkedActiveProducts"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="请选择左侧包查看明细"
+                  >
+                    <el-table-column type="index" label="序号" width="64" align="center" />
+                    <el-table-column prop="instrumentCode" label="产品编码" min-width="110" show-overflow-tooltip />
+                    <el-table-column prop="instrumentName" label="产品名称" min-width="130" show-overflow-tooltip />
+                    <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="unitName" label="单位" width="70" align="center" show-overflow-tooltip />
+                    <el-table-column prop="qty" label="数量" width="70" align="center" />
+                    <el-table-column label="单价" width="90" align="right" header-align="center" show-overflow-tooltip>
+                      <template #default="{ row }">{{ formatPrice(row.unitPrice ?? row.costPrice) }}</template>
+                    </el-table-column>
+                    <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+                    <el-table-column label="操作" width="70" align="center" fixed="right">
+                      <template #default><span class="muted-op">—</span></template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button type="warning" :loading="saving" @click="saveBatch('hand')">手工登记</el-button>
+              <el-button type="primary" :loading="saving" @click="saveBatch('machine')">机洗登记</el-button>
+              <el-button :icon="Close" @click="createVisible = false">取消</el-button>
+            </div>
+          </template>
+        </el-dialog>
+
+        <!-- 引用回收单弹窗 -->
+        <el-dialog
+          v-model="refBillVisible"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="washPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="wash-ref-bill-modal"
+          class="add-item-dialog ref-bill-dialog"
+          @opened="loadRefBillCandidates"
+          @closed="resetRefBillDialog"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">引用回收单</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="refBillVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="add-dialog-main" v-loading="refBillLoading">
+            <div class="add-action-box">
+              <span class="manage-view-hint">请勾选已审核回收单后确定</span>
+              <el-button size="small" :icon="Refresh" @click="loadRefBillCandidates">刷新</el-button>
+            </div>
+            <div class="add-dialog-table-wrap">
+              <el-table
+                ref="refBillTableRef"
+                :data="refBillCandidates"
+                border
+                height="100%"
+                class="detail-table add-draft-table"
+                empty-text="暂无可引用的已审核回收单"
+                @selection-change="onRefBillSelectionChange"
+              >
+                <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
+                <el-table-column type="index" label="序号" width="64" align="center" fixed />
+                <el-table-column prop="billNo" label="回收单号" min-width="160" show-overflow-tooltip />
+                <el-table-column prop="deptName" label="科室" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="packCount" label="包数" width="70" align="center" />
+                <el-table-column label="回收时间" min-width="160" show-overflow-tooltip>
+                  <template #default="{ row }">{{ formatCreatedAt(row.recycAt) }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button :icon="Close" @click="refBillVisible = false">取消</el-button>
+              <el-button type="primary" :icon="Check" :disabled="!refBillSelected.length" @click="confirmRefBills">确定</el-button>
+            </div>
+          </template>
+        </el-dialog>
+
+        <!-- 查看批次明细 -->
+        <el-dialog
+          v-model="viewVisible"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="washPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="wash-dialog-modal"
+          class="add-item-dialog"
+          @closed="resetView"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">查看清洗批</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="viewVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="add-dialog-main" v-loading="viewLoading">
+            <div class="add-search-box">
+              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
+                <el-form-item label="单号">
+                  <el-input :model-value="viewBatchRow?.batchNo || ''" disabled class="add-field" />
+                </el-form-item>
+                <el-form-item label="清洗机">
+                  <el-input :model-value="formatDevice(viewBatchRow)" disabled class="add-field" />
+                </el-form-item>
+                <el-form-item label="程序">
+                  <el-input :model-value="viewBatchRow?.programName || ''" disabled class="add-field" />
+                </el-form-item>
+                <el-form-item label="状态">
+                  <el-tag :type="statusTagType(viewBatchRow?.batchStatus)" size="small" effect="light" class="bill-status-tag">
+                    {{ formatBatchStatus(viewBatchRow?.batchStatus) }}
+                  </el-tag>
+                </el-form-item>
+                <el-form-item label="操作人">
+                  <el-input :model-value="viewBatchRow?.operatorName || ''" disabled class="add-field" />
+                </el-form-item>
+                <el-form-item label="制单日期">
+                  <el-input :model-value="formatCreatedAt(viewBatchRow?.createdAt)" disabled class="add-field" />
+                </el-form-item>
+              </el-form>
+            </div>
+            <div class="add-action-box">
+              <span class="manage-view-hint">入洗明细</span>
+            </div>
+            <div class="add-dialog-table-wrap">
+              <el-table :data="viewItems" border height="100%" class="detail-table add-draft-table" empty-text="暂无入洗明细">
+                <el-table-column type="index" label="序号" width="64" align="center" />
+                <el-table-column prop="recycleBillNo" label="回收单号" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="basketCode" label="网篮编码" min-width="110" show-overflow-tooltip />
+                <el-table-column prop="basketName" label="网篮名称" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
+                <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="barcode" label="条码" min-width="120" show-overflow-tooltip />
+              </el-table>
+            </div>
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button :icon="Close" @click="viewVisible = false">取消</el-button>
+              <el-button
+                v-if="normalizeStatus(viewBatchRow?.batchStatus) === 'draft'"
+                type="success"
+                @click="act('/wash/' + viewBatchRow.id + '/start')"
+              >开始清洗</el-button>
+            </div>
+          </template>
+        </el-dialog>
 
         <div class="detail-box">
           <div class="detail-table-wrap">
@@ -73,12 +332,14 @@
               border
               height="100%"
               class="detail-table"
+              empty-text="暂无清洗批"
               @selection-change="onSelectionChange"
+              @sort-change="onRegisterSortChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
               <el-table-column type="index" label="序号" width="64" align="center" :index="itemIndex" fixed />
-              <el-table-column prop="batchNo" label="单号" min-width="150" show-overflow-tooltip />
-              <el-table-column label="清洗机" min-width="140" show-overflow-tooltip>
+              <el-table-column prop="batchNo" label="单号" min-width="160" sortable="custom" show-overflow-tooltip />
+              <el-table-column prop="deviceName" label="清洗机" min-width="140" sortable="custom" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatDevice(row) }}</template>
               </el-table-column>
               <el-table-column prop="programName" label="程序" min-width="120" show-overflow-tooltip />
@@ -121,164 +382,6 @@
             />
           </div>
         </div>
-
-        <!-- 新建清洗批 -->
-        <el-dialog
-          v-model="createVisible"
-          destroy-on-close
-          :show-close="false"
-          :append-to-body="false"
-          :append-to="washPanelRef || 'body'"
-          :close-on-click-modal="false"
-          modal-class="wash-dialog-modal"
-          class="add-item-dialog"
-          @opened="loadPendingRecycleItems"
-          @closed="resetCreateForm"
-        >
-          <template #header>
-            <div class="add-dialog-hd">
-              <span class="add-dialog-title">新建清洗批</span>
-              <button type="button" class="add-dialog-close" title="关闭" @click="createVisible = false">关闭</button>
-            </div>
-          </template>
-          <div class="add-dialog-main" v-loading="pendingLoading">
-            <div class="add-search-box">
-              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
-                <el-form-item label="清洗机">
-                  <el-select v-model="form.deviceId" filterable placeholder="请选择清洗机" class="add-field" @change="onDeviceChange">
-                    <el-option
-                      v-for="d in devices"
-                      :key="d.id"
-                      :label="(d.deviceNo || '') + ' ' + (d.deviceName || '')"
-                      :value="d.id"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="程序">
-                  <el-select v-model="form.programId" filterable placeholder="请选择程序" class="add-field">
-                    <el-option
-                      v-for="p in programs"
-                      :key="p.id"
-                      :label="p.programName"
-                      :value="p.id"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="备注" class="add-form-remark">
-                  <el-input v-model="form.remark" clearable placeholder="备注" class="add-field-remark" />
-                </el-form-item>
-              </el-form>
-            </div>
-            <div class="add-action-box">
-              <span class="manage-view-hint">待入洗回收明细（请勾选）</span>
-              <el-button size="small" :icon="Refresh" @click="loadPendingRecycleItems">刷新明细</el-button>
-            </div>
-            <div class="add-dialog-table-wrap">
-              <el-table
-                ref="pendingTableRef"
-                :data="pendingItems"
-                border
-                height="100%"
-                class="detail-table add-draft-table"
-                @selection-change="onPendingSelectionChange"
-              >
-                <el-table-column type="selection" width="48" align="center" header-align="center" />
-                <el-table-column type="index" label="序号" width="64" align="center" />
-                <el-table-column prop="billNo" label="回收单号" min-width="150" show-overflow-tooltip />
-                <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
-                <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
-                <el-table-column prop="qty" label="数量" width="80" align="center" />
-                <el-table-column prop="deptName" label="科室" min-width="110" show-overflow-tooltip />
-                <el-table-column label="加急" width="70" align="center">
-                  <template #default="{ row }">
-                    <el-tag v-if="row.urgentFlag" type="danger" size="small" effect="light">是</el-tag>
-                    <span v-else>否</span>
-                  </template>
-                </el-table-column>
-                <el-table-column label="感染" width="70" align="center">
-                  <template #default="{ row }">
-                    <el-tag v-if="row.infectFlag" type="warning" size="small" effect="light">是</el-tag>
-                    <span v-else>否</span>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </div>
-          <template #footer>
-            <div class="add-dialog-ft">
-              <el-button :icon="Close" @click="createVisible = false">取消</el-button>
-              <el-button type="primary" :icon="Check" :loading="saving" @click="saveBatch">保存</el-button>
-            </div>
-          </template>
-        </el-dialog>
-
-        <!-- 查看批次明细 -->
-        <el-dialog
-          v-model="viewVisible"
-          destroy-on-close
-          :show-close="false"
-          :append-to-body="false"
-          :append-to="washPanelRef || 'body'"
-          :close-on-click-modal="false"
-          modal-class="wash-dialog-modal"
-          class="add-item-dialog"
-          @closed="resetView"
-        >
-          <template #header>
-            <div class="add-dialog-hd">
-              <span class="add-dialog-title">查看清洗批</span>
-              <button type="button" class="add-dialog-close" title="关闭" @click="viewVisible = false">关闭</button>
-            </div>
-          </template>
-          <div class="add-dialog-main" v-loading="viewLoading">
-            <div class="add-search-box">
-              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
-                <el-form-item label="单号">
-                  <el-input :model-value="viewBatchRow?.batchNo || ''" disabled class="add-field" />
-                </el-form-item>
-                <el-form-item label="清洗机">
-                  <el-input :model-value="formatDevice(viewBatchRow)" disabled class="add-field" />
-                </el-form-item>
-                <el-form-item label="程序">
-                  <el-input :model-value="viewBatchRow?.programName || ''" disabled class="add-field" />
-                </el-form-item>
-                <el-form-item label="状态">
-                  <el-input :model-value="formatBatchStatus(viewBatchRow?.batchStatus)" disabled class="add-field add-field--sm" />
-                </el-form-item>
-                <el-form-item label="操作人">
-                  <el-input :model-value="viewBatchRow?.operatorName || ''" disabled class="add-field" />
-                </el-form-item>
-                <el-form-item label="制单日期">
-                  <el-input :model-value="formatCreatedAt(viewBatchRow?.createdAt)" disabled class="add-field" />
-                </el-form-item>
-              </el-form>
-            </div>
-            <div class="add-action-box">
-              <span class="manage-view-hint">入洗明细</span>
-            </div>
-            <div class="add-dialog-table-wrap">
-              <el-table :data="viewItems" border height="100%" class="detail-table add-draft-table">
-                <el-table-column type="index" label="序号" width="64" align="center" />
-                <el-table-column prop="recycleBillNo" label="回收单号" min-width="140" show-overflow-tooltip />
-                <el-table-column prop="basketCode" label="网篮编码" min-width="110" show-overflow-tooltip />
-                <el-table-column prop="basketName" label="网篮名称" min-width="120" show-overflow-tooltip />
-                <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
-                <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
-                <el-table-column prop="barcode" label="条码" min-width="120" show-overflow-tooltip />
-              </el-table>
-            </div>
-          </div>
-          <template #footer>
-            <div class="add-dialog-ft">
-              <el-button :icon="Close" @click="viewVisible = false">关闭</el-button>
-              <el-button
-                v-if="normalizeStatus(viewBatchRow?.batchStatus) === 'draft'"
-                type="success"
-                @click="act('/wash/' + viewBatchRow.id + '/start')"
-              >开始清洗</el-button>
-            </div>
-          </template>
-        </el-dialog>
       </div>
     </template>
 
@@ -411,9 +514,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Check, Close, Refresh, Search } from '@element-plus/icons-vue'
+import { Check, Close, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
 import { ElMessage } from 'element-plus'
 
@@ -445,6 +548,8 @@ const query = ref(createQuery())
 const appliedQuery = ref(createQuery())
 const page = ref(1)
 const pageSize = ref(10)
+const registerSortProp = ref('')
+const registerSortOrder = ref('')
 
 const manageQuery = ref({ batchNo: '', status: '' })
 const manageApplied = ref({ batchNo: '', status: '' })
@@ -456,15 +561,37 @@ const runningPageSize = ref(10)
 
 const createVisible = ref(false)
 const saving = ref(false)
-const pendingLoading = ref(false)
-const pendingItems = ref([])
-const pendingSelected = ref([])
-const pendingTableRef = ref(null)
+/** 已引用到清洗批的包明细（左侧列表，对齐回收审批） */
+const linkedPacks = ref([])
+const linkedActiveId = ref('')
+const linkedTableRef = ref(null)
 const form = ref({
+  startTime: '',
+  endTime: '',
   deviceId: '',
+  sterilePack: '',
   programId: '',
   remark: ''
 })
+const linkedActivePack = computed(() =>
+  (linkedPacks.value || []).find((x) => x.id === linkedActiveId.value) || null
+)
+const linkedActiveProducts = computed(() => linkedActivePack.value?.products || [])
+/** 已引用的回收单 id，引用弹窗中排除 */
+const linkedBillIds = computed(() => {
+  const set = new Set()
+  for (const p of linkedPacks.value || []) {
+    if (p.billId) set.add(p.billId)
+  }
+  return set
+})
+
+/** 引用回收单弹窗 */
+const refBillVisible = ref(false)
+const refBillLoading = ref(false)
+const refBillCandidates = ref([])
+const refBillSelected = ref([])
+const refBillTableRef = ref(null)
 
 const viewVisible = ref(false)
 const viewLoading = ref(false)
@@ -533,6 +660,22 @@ function isApprovedBill(status) {
   return s === 'approved' || s === '已审核'
 }
 
+const selectedDrafts = computed(() =>
+  (selected.value || []).filter((r) => normalizeStatus(r.batchStatus) === 'draft')
+)
+
+function compareTextAsc(a, b, prop) {
+  const av = prop === 'deviceName' ? formatDevice(a) : String(a?.[prop] ?? '')
+  const bv = prop === 'deviceName' ? formatDevice(b) : String(b?.[prop] ?? '')
+  return av.localeCompare(bv, 'zh-CN', { numeric: true, sensitivity: 'base' })
+}
+
+function onRegisterSortChange({ prop, order }) {
+  registerSortProp.value = prop || ''
+  registerSortOrder.value = order || ''
+  page.value = 1
+}
+
 const filteredList = computed(() => {
   let rows = list.value || []
   const q = appliedQuery.value || {}
@@ -557,7 +700,17 @@ const filteredList = computed(() => {
   if (q.status) {
     rows = rows.filter((r) => normalizeStatus(r.batchStatus) === normalizeStatus(q.status))
   }
-  return [...rows].sort((a, b) => {
+  const listRows = [...rows]
+  if (registerSortProp.value && registerSortOrder.value) {
+    const dir = registerSortOrder.value === 'ascending' ? 1 : -1
+    const prop = registerSortProp.value
+    listRows.sort((a, b) => {
+      const cmp = compareTextAsc(a, b, prop)
+      return cmp === 0 ? 0 : cmp * dir
+    })
+    return listRows
+  }
+  return listRows.sort((a, b) => {
     const ta = Date.parse(a?.createdAt || '') || 0
     const tb = Date.parse(b?.createdAt || '') || 0
     if (tb !== ta) return tb - ta
@@ -678,13 +831,49 @@ async function onDeviceChange(id) {
   }
 }
 
+function formatPrice(v) {
+  if (v == null || v === '') return ''
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(2) : ''
+}
+
+function formatPackCategory(v) {
+  const s = String(v || '').trim()
+  if (!s) return ''
+  if (s === 'external' || s === '外来器械包') return '外来器械包'
+  if (s === 'instrument' || s === '器械包' || s === '常规包') return '常规包'
+  if (s === 'dressing' || s === '敷料包') return '敷料包'
+  return s
+}
+
+function mapTemplateProduct(row) {
+  return {
+    id: row?.id || '',
+    instrumentId: row?.instrumentId || '',
+    instrumentCode: row?.instrumentCode || '',
+    instrumentName: row?.instrumentName || '',
+    spec: row?.spec || '',
+    model: row?.model || '',
+    unitName: row?.unitName || '',
+    unitPrice: row?.unitPrice ?? row?.costPrice ?? null,
+    costPrice: row?.costPrice ?? row?.unitPrice ?? null,
+    manufacturerName: row?.manufacturerName || '',
+    barcode: row?.barcode || '',
+    qty: row?.qty ?? 1
+  }
+}
+
 function openCreateDialog() {
   form.value = {
+    startTime: '',
+    endTime: '',
     deviceId: devices.value[0]?.id || '',
+    sterilePack: '',
     programId: '',
     remark: ''
   }
-  pendingSelected.value = []
+  linkedPacks.value = []
+  linkedActiveId.value = ''
   createVisible.value = true
   if (form.value.deviceId) {
     loadPrograms(form.value.deviceId).then(() => {
@@ -694,73 +883,202 @@ function openCreateDialog() {
 }
 
 function resetCreateForm() {
-  pendingItems.value = []
-  pendingSelected.value = []
+  linkedPacks.value = []
+  linkedActiveId.value = ''
   saving.value = false
+  refBillVisible.value = false
 }
 
-function onPendingSelectionChange(rows) {
-  pendingSelected.value = rows || []
+function onLinkedPackClick(row) {
+  if (!row?.id) return
+  linkedActiveId.value = row.id
 }
 
-async function loadPendingRecycleItems() {
-  pendingLoading.value = true
+function onLinkedCurrentChange(row) {
+  linkedActiveId.value = row?.id || ''
+}
+
+function removeLinkedPack(id) {
+  if (!id) return
+  linkedPacks.value = linkedPacks.value.filter((x) => x.id !== id)
+  if (linkedActiveId.value === id) {
+    linkedActiveId.value = linkedPacks.value[0]?.id || ''
+  }
+  nextTick(() => {
+    const hit = linkedPacks.value.find((x) => x.id === linkedActiveId.value)
+    linkedTableRef.value?.setCurrentRow?.(hit || null)
+  })
+}
+
+function openRefBillDialog() {
+  refBillSelected.value = []
+  refBillVisible.value = true
+}
+
+function resetRefBillDialog() {
+  refBillCandidates.value = []
+  refBillSelected.value = []
+  refBillLoading.value = false
+}
+
+function onRefBillSelectionChange(rows) {
+  refBillSelected.value = rows || []
+}
+
+async function buildRecycleBillCandidate(bill, tplCache) {
+  const items = (await http.get(`/recycle/${bill.id}/items`)).data || []
+  const arr = Array.isArray(items) ? items : []
+  if (!arr.length) return null
+  const recycAt = bill.recycAt || bill.createdAt || ''
+  const packs = []
+  for (const it of arr) {
+    const templateId = it.templateId || ''
+    let products = []
+    let category = ''
+    if (templateId) {
+      if (!tplCache.has(templateId)) {
+        try {
+          const res = await http.get(`/md/templates/${templateId}`)
+          tplCache.set(templateId, {
+            tpl: res?.data?.template || {},
+            items: (res?.data?.items || []).map(mapTemplateProduct)
+          })
+        } catch {
+          tplCache.set(templateId, { tpl: {}, items: [] })
+        }
+      }
+      const cached = tplCache.get(templateId)
+      products = cached?.items || []
+      category = formatPackCategory(cached?.tpl?.packCategory) || ''
+    }
+    packs.push({
+      id: it.id,
+      recycleItemId: it.id,
+      billId: bill.id,
+      billNo: bill.billNo || it.billNo || '',
+      code: it.templateCode || '',
+      name: it.templateName || '',
+      category: category || '器械包',
+      dept: bill.deptName || '',
+      recycAt,
+      products
+    })
+  }
+  return {
+    id: bill.id,
+    billNo: bill.billNo || '',
+    deptName: bill.deptName || '',
+    recycAt,
+    packCount: packs.length,
+    packs
+  }
+}
+
+async function loadRefBillCandidates() {
+  refBillLoading.value = true
   try {
     const bills = (await http.get('/recycle', { params: { page: 1, size: 200 } })).data.records || []
     const approved = bills.filter((b) => isApprovedBill(b.billStatus))
+    const linkedIds = linkedBillIds.value
+    const tplCache = new Map()
     const rows = []
     await Promise.all(
       approved.map(async (bill) => {
+        if (!bill?.id || linkedIds.has(bill.id)) return
         try {
-          const items = (await http.get(`/recycle/${bill.id}/items`)).data || []
-          for (const it of Array.isArray(items) ? items : []) {
-            rows.push({
-              id: it.id,
-              billNo: it.billNo || bill.billNo || '',
-              templateCode: it.templateCode || '',
-              templateName: it.templateName || '',
-              qty: it.qty ?? 1,
-              deptName: bill.deptName || '',
-              urgentFlag: Number(it.urgentFlag) === 1 ? 1 : 0,
-              infectFlag: Number(it.contaminationFlag || it.infectFlag) === 1 ? 1 : 0
-            })
-          }
-        } catch { /* skip bill */ }
+          const row = await buildRecycleBillCandidate(bill, tplCache)
+          if (row) rows.push(row)
+        } catch { /* skip */ }
       })
     )
-    pendingItems.value = rows
+    rows.sort((a, b) => {
+      const ta = Date.parse(a?.recycAt || '') || 0
+      const tb = Date.parse(b?.recycAt || '') || 0
+      return tb - ta
+    })
+    refBillCandidates.value = rows
+    refBillSelected.value = []
   } catch {
-    pendingItems.value = []
-    ElMessage.error('加载待入洗明细失败')
+    refBillCandidates.value = []
+    ElMessage.error('加载回收单失败')
   } finally {
-    pendingLoading.value = false
+    refBillLoading.value = false
   }
 }
 
-async function saveBatch() {
-  if (!form.value.deviceId) {
-    ElMessage.warning('请选择清洗机')
+function confirmRefBills() {
+  const picked = refBillSelected.value || []
+  if (!picked.length) {
+    ElMessage.warning('请先勾选回收单')
     return
   }
-  if (!form.value.programId) {
+  const existPackIds = new Set((linkedPacks.value || []).map((x) => x.id))
+  const toAdd = []
+  for (const bill of picked) {
+    for (const pack of bill.packs || []) {
+      if (pack?.id && !existPackIds.has(pack.id)) {
+        toAdd.push(pack)
+        existPackIds.add(pack.id)
+      }
+    }
+  }
+  if (!toAdd.length) {
+    ElMessage.warning('所选回收单没有可添的包')
+    return
+  }
+  linkedPacks.value = [...linkedPacks.value, ...toAdd]
+  if (!linkedActiveId.value && linkedPacks.value.length) {
+    linkedActiveId.value = linkedPacks.value[0].id
+  } else if (toAdd[0]?.id) {
+    linkedActiveId.value = toAdd[0].id
+  }
+  refBillVisible.value = false
+  nextTick(() => {
+    const hit = linkedPacks.value.find((x) => x.id === linkedActiveId.value)
+    linkedTableRef.value?.setCurrentRow?.(hit || null)
+  })
+  ElMessage.success(`已引用 ${picked.length} 张回收单，共 ${toAdd.length} 个包`)
+}
+
+async function saveBatch(mode = 'machine') {
+  const washMode = mode === 'hand' || mode === 'manual' ? 'hand' : 'machine'
+  if (!form.value.deviceId) {
+    ElMessage.warning('请选择清洗架')
+    return
+  }
+  if (washMode === 'machine' && !form.value.programId) {
     ElMessage.warning('请选择程序')
     return
   }
-  const ids = pendingSelected.value.map((x) => x.id).filter(Boolean)
+  if (form.value.startTime && form.value.endTime && form.value.startTime > form.value.endTime) {
+    ElMessage.warning('开始时间不能晚于结束时间')
+    return
+  }
+  const ids = []
+  for (const pack of linkedPacks.value || []) {
+    const rid = pack.recycleItemId || pack.id
+    if (rid && !ids.includes(rid)) ids.push(rid)
+  }
   if (!ids.length) {
-    ElMessage.warning('请勾选待入洗回收明细')
+    ElMessage.warning('请先引用回收单')
     return
   }
   saving.value = true
   try {
+    const remarkParts = []
+    if (form.value.sterilePack) remarkParts.push(`消毒包:${form.value.sterilePack}`)
+    if (form.value.remark) remarkParts.push(form.value.remark)
     await http.post('/wash', {
-      washMode: 'machine',
+      washMode,
       deviceId: form.value.deviceId,
-      programId: form.value.programId,
-      remark: form.value.remark || '',
+      programId: form.value.programId || null,
+      startTime: form.value.startTime || null,
+      endTime: form.value.endTime || null,
+      sterilePack: form.value.sterilePack || '',
+      remark: remarkParts.join('；') || '',
       recycleItemIds: ids
     })
-    ElMessage.success('清洗批已保存')
+    ElMessage.success(washMode === 'hand' ? '手工登记已保存' : '机洗登记已保存')
     createVisible.value = false
     await reload()
     page.value = 1
@@ -807,6 +1125,27 @@ async function act(url, body) {
   }
 }
 
+async function startSelectedDrafts() {
+  const rows = selectedDrafts.value
+  if (!rows.length) {
+    ElMessage.warning('请先勾选草稿状态的清洗批')
+    return
+  }
+  let ok = 0
+  for (const row of rows) {
+    try {
+      await http.post(`/wash/${row.id}/start`, {})
+      ok += 1
+    } catch {
+      /* continue */
+    }
+  }
+  selected.value = []
+  await reload()
+  if (ok) ElMessage.success(`已开始 ${ok} 个清洗批`)
+  else ElMessage.error('开始清洗失败')
+}
+
 onMounted(async () => {
   try {
     const records = (await http.get('/md/devices', { params: { size: 50 } })).data.records || []
@@ -823,6 +1162,7 @@ onMounted(async () => {
 watch(active, (tab) => {
   createVisible.value = false
   viewVisible.value = false
+  refBillVisible.value = false
   if (tab === 'manage' || tab === 'machine-end' || tab === 'register') reload()
 })
 </script>
@@ -843,13 +1183,19 @@ watch(active, (tab) => {
   min-height: 0;
   overflow: hidden;
 }
-.wash-panel :deep(.wash-dialog-modal.el-overlay) {
+.wash-panel :deep(.wash-dialog-modal.el-overlay),
+.wash-panel :deep(.wash-ref-bill-modal.el-overlay) {
   position: absolute !important;
   inset: 0 !important;
   background-color: transparent !important;
   z-index: 20 !important;
 }
-.wash-panel :deep(.wash-dialog-modal .el-overlay-dialog) {
+.wash-panel :deep(.wash-ref-bill-modal.el-overlay) {
+  z-index: 30 !important;
+  background-color: rgba(15, 23, 42, 0.28) !important;
+}
+.wash-panel :deep(.wash-dialog-modal .el-overlay-dialog),
+.wash-panel :deep(.wash-ref-bill-modal .el-overlay-dialog) {
   position: absolute !important;
   inset: 0 !important;
   display: flex !important;
@@ -858,6 +1204,11 @@ watch(active, (tab) => {
   padding: 3px !important;
   box-sizing: border-box;
   overflow: hidden;
+}
+.wash-panel :deep(.wash-ref-bill-modal .el-overlay-dialog) {
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 40px !important;
 }
 .wash-panel :deep(.add-item-dialog.el-dialog) {
   position: relative !important;
@@ -873,6 +1224,11 @@ watch(active, (tab) => {
   flex-direction: column !important;
   overflow: hidden;
   border-radius: 6px;
+}
+.wash-panel :deep(.add-item-dialog.ref-bill-dialog.el-dialog) {
+  width: min(920px, 92%) !important;
+  max-width: 920px !important;
+  height: min(70vh, 640px) !important;
 }
 .wash-panel :deep(.add-item-dialog .el-dialog__header) {
   padding: 0 !important;
@@ -961,6 +1317,10 @@ watch(active, (tab) => {
 }
 .add-field { width: 200px; }
 .add-field--sm { width: 140px; }
+.add-field--datetime { width: 200px; }
+.add-form-grid :deep(.add-field--datetime.el-date-editor) {
+  width: 200px;
+}
 .add-field-remark { width: 320px; }
 .manage-view-hint {
   font-size: 13px;
@@ -974,12 +1334,62 @@ watch(active, (tab) => {
   border: 1px solid #e6eaf0;
   border-radius: 4px;
 }
+.pack-cfg-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 3px;
+  overflow: hidden;
+}
+.pack-cfg-tree-pane {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.pack-cfg-tree-pane--bill {
+  width: 520px;
+  flex: 0 0 520px;
+  max-width: 55%;
+}
+.muted-op {
+  color: #94a3b8;
+}
+.bill-detail-body {
+  flex: 1;
+  min-height: 0;
+}
+.bill-detail-body .add-draft-table :deep(.el-table__header .el-table__cell) {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.pack-cfg-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+.pack-cfg-main .add-dialog-table-wrap {
+  flex: 1;
+  min-height: 0;
+}
 .add-dialog-ft {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
   width: 100%;
+}
+.bill-status-tag {
+  vertical-align: middle;
 }
 .search-box {
   flex-shrink: 0;
@@ -991,15 +1401,25 @@ watch(active, (tab) => {
   box-sizing: border-box;
 }
 .search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   margin: 0;
+  padding: 0;
 }
 .search-form :deep(.el-form-item) {
-  margin: 0 12px 8px 0;
+  margin: 0 10px 6px 0;
+  padding: 0;
+}
+.search-form :deep(.el-form-item__label) {
+  padding-right: 6px;
 }
 .search-row-break {
   flex-basis: 100%;
   width: 100%;
   height: 0;
+  margin: 0;
+  padding: 0;
 }
 .search-date-row {
   display: flex;
@@ -1007,9 +1427,18 @@ watch(active, (tab) => {
   align-items: center;
   width: 100%;
 }
+.search-date-row :deep(.el-form-item) {
+  margin: 0 10px 6px 0;
+  padding: 0;
+}
 .search-ctl--bill { width: 180px; }
-.search-ctl--dept { width: 200px; }
-.search-ctl--date { width: 150px; }
+.search-ctl--dept { width: 220px; }
+.search-ctl--date,
+.search-form :deep(.search-ctl--date.el-input),
+.search-form :deep(.search-ctl--date.el-select),
+.search-form :deep(.search-ctl--date.el-date-editor) {
+  width: 138px;
+}
 .action-box {
   flex-shrink: 0;
   display: flex;
@@ -1018,7 +1447,7 @@ watch(active, (tab) => {
   background: #fff;
   border: 1px solid #e6eaf0;
   border-radius: 6px;
-  padding: 8px 12px;
+  padding: 10px 12px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   box-sizing: border-box;
 }
@@ -1033,20 +1462,53 @@ watch(active, (tab) => {
   flex-direction: column;
   background: #fff;
   border: 1px solid #e6eaf0;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 .detail-table-wrap {
   flex: 1;
   min-height: 0;
+  padding: 0;
   overflow: hidden;
+}
+.detail-table-wrap :deep(.el-table__inner-wrapper),
+.detail-table-wrap :deep(.el-table__body-wrapper),
+.detail-table-wrap :deep(.el-scrollbar__wrap) {
+  overflow-x: auto !important;
+}
+.detail-table :deep(.el-table__header th.el-table__cell) {
+  background: #d6e4ff !important;
+  color: #1f2a37;
+  font-weight: 700;
+  border-right: 1px solid #adc6ff !important;
+  border-bottom: 1px solid #91caff !important;
+}
+.detail-table :deep(.el-table-column--selection .cell) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.detail-table :deep(.el-table__body td.el-table__cell) {
+  border-right: 1px solid #eef1f5;
+}
+.detail-table :deep(.el-table__body tr:hover > td.el-table__cell),
+.detail-table :deep(.el-table__body tr.hover-row > td.el-table__cell) {
+  background: #d6eaff !important;
+  color: #0b5f8a !important;
 }
 .detail-pager {
   flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
-  padding: 6px 10px;
-  border-top: 1px solid #e6eaf0;
+  padding: 8px 12px;
+  border-top: 1px solid #eef1f5;
+}
+.detail-pager :deep(.el-pagination) {
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-width: 30px;
+  --el-pagination-button-height: 30px;
 }
 </style>
