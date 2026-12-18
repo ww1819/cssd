@@ -1071,6 +1071,7 @@
               border
               height="100%"
               class="detail-table"
+              row-key="_detailKey"
               @selection-change="onQueryDetailSelectionChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
