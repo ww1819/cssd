@@ -38,4 +38,4 @@ docker compose up --build
 
 工位大厅可点「一键演示闭环」，再在「追溯查询」输入返回的条码。
 
-本地开发：先起 Postgres/Redis/Rabbit，再 `mvn -f backend/pom.xml spring-boot:run -pl cssd-app -am`，前端 `npm install && npm run dev`（Vite 代理 `/api` → 8080）。
+本地开发：先起 Postgres/Redis/Rabbit，再 `mvn -f backend/pom.xml spring-boot:run -pl cssd-app -am`，前端 `npm install && npm run dev`（Vite 代理 `/api` → 8081）。

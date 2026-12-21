@@ -31,8 +31,8 @@ Docker Desktop 须处于运行状态。首次拉镜像和下载 Maven 依赖会�
 | 服务 | 地址 | 说明 |
 |------|------|------|
 | 前端（方式 A） | http://localhost | Nginx，`/` 走静态页，`/api` 反代到后端 |
-| 前端（方式 B） | http://localhost:5173 | Vite，`/api` 代理到 `http://localhost:8080` |
-| 后端 | http://localhost:8080 | 健康检查 `GET /api/health` |
+| 前端（方式 B） | http://localhost:5173 | Vite，`/api` 代理到 `http://localhost:8081` |
+| 后端 | http://localhost:8081 | 健康检查 `GET /api/health`（方式 A 容器映射仍为 8080） |
 | PostgreSQL | `localhost:5432` | 库 / 用户 / 密码均为 `cssd` |
 | Redis | `localhost:6379` | 仅 `docker` profile 连接 |
 | RabbitMQ | `localhost:5672` | 仅 `docker` profile 连接 |
@@ -158,7 +158,7 @@ IDE 运行主类 `com.cssd.CssdApplication`，工作目录可用 `cssd/backend`�
 看到 Flyway 迁移成功，以及 `encoded N demo passwords`（仅首次），再访问：
 
 ```powershell
-curl http://localhost:8080/api/health
+curl http://localhost:8081/api/health
 ```
 
 `spring-boot:run` 会在改 class 后尝试热重启；改依赖或资源文件后重新执行上述 Maven 命令。
@@ -173,7 +173,7 @@ npm install
 npm run dev
 ```
 
-浏览器打开 http://localhost:5173 。Vite 把 `/api` 转到 `http://localhost:8080`，前端改完即刷新。路由是 hash 模式，登录页为 http://localhost:5173/#/login 。
+浏览器打开 http://localhost:5173 。Vite 把 `/api` 转到 `http://localhost:8081`，前端改完即刷新。路由是 hash 模式，登录页为 http://localhost:5173/#/login 。
 
 ## 5. 配置
 
@@ -210,7 +210,7 @@ mvn -DskipTests spring-boot:run -pl cssd-app -am
 
 ## 6. 验收
 
-1. `GET http://localhost:8080/api/health` 返回 `code = 0`、`status = UP`。
+1. `GET http://localhost:8081/api/health` 返回 `code = 0`、`status = UP`。
 2. 打开前端，用工号 `ADMIN`、密码 `123456` 登录，进入工位大厅。
 3. 点「一键演示闭环」。成功后页面给出条码。
 4. 打开「追溯查询」，输入该条码，能看到回收、清洗、灭菌、发放链路。
@@ -219,7 +219,7 @@ mvn -DskipTests spring-boot:run -pl cssd-app -am
 接口抽查（先登录拿 token）：
 
 ```powershell
-curl -X POST http://localhost:8080/api/auth/login -H "Content-Type: application/json" -d "{\"staffNo\":\"ADMIN\",\"password\":\"123456\"}"
+curl -X POST http://localhost:8081/api/auth/login -H "Content-Type: application/json" -d "{\"staffNo\":\"ADMIN\",\"password\":\"123456\"}"
 ```
 
 返回体里的 `data.token` 即为 JWT。业务接口带 `Authorization: Bearer <token>`。未登录访问 `/api/**` 返回 HTTP 401，正文 `{"code":401,"message":"未登录"}`。
@@ -241,7 +241,7 @@ curl -X POST http://localhost:8080/api/auth/login -H "Content-Type: application/
 `docker compose logs backend` 看 Flyway 和端口。前端容器依赖后端进程已监听 8080，后端还在下载依赖时 Nginx 会暂时失败，等后端日志出现启动完成后再刷新。
 
 **80 或 8080 被占用**  
-改 `docker-compose.yml` 左侧宿主机端口，例如前端 `"8088:80"`、后端 `"18080:8080"`。方式 B 的 Vite 端口在 `frontend/vite.config.js` 的 `server.port`（默认 5173），代理目标保持 `http://localhost:8080`，若后端改了宿主机端口，这里要一起改。
+改 `docker-compose.yml` 左侧宿主机端口，例如前端 `"8088:80"`、后端 `"18080:8080"`。方式 B 的本机后端端口在 `application.yml` 的 `server.port`（默认 8081），Vite 端口在 `frontend/vite.config.js` 的 `server.port`（默认 5173）；后端改端口时，代理目标也要一起改。
 
 **`start-backend.ps1` 找不到 java**  
 设置 `$env:CSSD_JAVA_HOME` 指向本机 JDK 17 根目录后再跑脚本；不要改用 JDK 8。Maven 若仍指向 JDK 8，会出现「无效的目标发行版: 17」。
