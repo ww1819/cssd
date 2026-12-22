@@ -2371,7 +2371,17 @@
                 <el-input v-model="deviceForm.serialNo" maxlength="64" placeholder="选填" />
               </el-form-item>
               <el-form-item label="设备类型" prop="deviceType">
-                <el-input v-model="deviceForm.deviceType" maxlength="64" placeholder="如 清洗机 / 灭菌器" />
+                <el-select
+                  v-model="deviceForm.deviceType"
+                  filterable
+                  allow-create
+                  default-first-option
+                  clearable
+                  placeholder="请选择设备类型"
+                  style="width: 100%"
+                >
+                  <el-option v-for="t in deviceTypeOptions" :key="t" :label="t" :value="t" />
+                </el-select>
               </el-form-item>
               <el-form-item label="安装位置" prop="installLocation">
                 <el-input v-model="deviceForm.installLocation" maxlength="128" placeholder="选填" />
@@ -7330,9 +7340,11 @@ const deviceForm = reactive({
 const deviceImageList = ref([])
 const deviceMaintainLogList = ref([])
 const deviceAdverseList = ref([])
+const deviceTypeOptions = ['清洗机', '灭菌器', '封口机', '干燥柜', '其他']
 const deviceRules = {
   orgId: [{ required: true, message: '请选择组织机构', trigger: 'change' }],
-  deviceName: [{ required: true, message: '请输入设备名称', trigger: 'blur' }]
+  deviceName: [{ required: true, message: '请输入设备名称', trigger: 'blur' }],
+  deviceType: [{ required: true, message: '请选择设备类型', trigger: 'change' }]
 }
 const deviceStatusOptions = computed(() => {
   const names = (deviceStatusRows.value.length ? deviceStatusRows.value : readDeviceStatuses())

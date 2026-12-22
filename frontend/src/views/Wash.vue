@@ -86,7 +86,7 @@
           </template>
           <div class="add-dialog-main">
             <div class="add-search-box">
-              <el-form :inline="true" label-width="96px" class="add-form-grid" @submit.prevent>
+              <el-form :inline="true" class="add-form-grid add-form-grid--compact" @submit.prevent>
                 <el-form-item label="单号">
                   <el-input v-model="form.batchNo" disabled placeholder="保存后自动生成" class="add-field add-field--bill" />
                 </el-form-item>
@@ -109,7 +109,7 @@
                   />
                 </el-form-item>
                 <el-form-item label="清洗设备">
-                  <el-select v-model="form.deviceId" filterable placeholder="请选择清洗设备" class="add-field" @change="onDeviceChange">
+                  <el-select v-model="form.deviceId" filterable placeholder="请选择清洗设备" class="add-field add-field--device" @change="onDeviceChange">
                     <el-option
                       v-for="d in devices"
                       :key="d.id"
@@ -119,7 +119,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="清洗程序">
-                  <el-select v-model="form.programId" filterable placeholder="请选择清洗程序" class="add-field">
+                  <el-select v-model="form.programId" filterable placeholder="请选择清洗程序" class="add-field add-field--program">
                     <el-option
                       v-for="p in programs"
                       :key="p.id"
@@ -129,13 +129,14 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="清洗方式">
-                  <el-select v-model="form.washMode" placeholder="请选择清洗方式" class="add-field">
+                  <el-select v-model="form.washMode" disabled placeholder="请选择清洗方式" class="add-field add-field--mode">
                     <el-option label="机洗" value="machine" />
                     <el-option label="手工" value="hand" />
                   </el-select>
                 </el-form-item>
+                <div class="add-form-row-break" />
                 <el-form-item label="清洗执行人">
-                  <el-select v-model="form.operatorId" filterable clearable placeholder="请选择清洗执行人" class="add-field">
+                  <el-select v-model="form.operatorId" filterable clearable placeholder="请选择清洗执行人" class="add-field add-field--staff">
                     <el-option
                       v-for="s in staffs"
                       :key="s.id"
@@ -145,7 +146,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="复核人">
-                  <el-select v-model="form.checkerId" filterable clearable placeholder="请选择复核人" class="add-field">
+                  <el-select v-model="form.checkerId" filterable clearable placeholder="请选择复核人" class="add-field add-field--staff">
                     <el-option
                       v-for="s in staffs"
                       :key="s.id"
@@ -155,13 +156,13 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="清洗结果">
-                  <el-select v-model="form.checkResult" clearable placeholder="请选择清洗结果" class="add-field">
+                  <el-select v-model="form.checkResult" clearable placeholder="请选择清洗结果" class="add-field add-field--result">
                     <el-option label="合格" value="pass" />
                     <el-option label="不合格" value="fail" />
                   </el-select>
                 </el-form-item>
                 <el-form-item label="消毒包">
-                  <el-input v-model="form.sterilePack" clearable placeholder="消毒包" class="add-field" />
+                  <el-input v-model="form.sterilePack" clearable placeholder="消毒包" class="add-field add-field--pack" />
                 </el-form-item>
                 <el-form-item label="备注" class="add-form-remark">
                   <el-input v-model="form.remark" clearable placeholder="备注" class="add-field-remark" />
@@ -186,13 +187,25 @@
                     @current-change="onLinkedCurrentChange"
                   >
                     <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
+                    <el-table-column label="加急" width="58" align="center" header-align="center">
+                      <template #default="{ row }">
+                        <el-checkbox :model-value="!!row.urgent" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="感染" width="58" align="center" header-align="center">
+                      <template #default="{ row }">
+                        <el-checkbox :model-value="!!row.infect" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                      </template>
+                    </el-table-column>
                     <el-table-column prop="code" label="包编码" min-width="100" show-overflow-tooltip />
                     <el-table-column prop="name" label="包名称" min-width="120" show-overflow-tooltip />
-                    <el-table-column prop="category" label="包类别" min-width="100" show-overflow-tooltip />
+                    <el-table-column label="包类别" min-width="100" show-overflow-tooltip>
+                      <template #default="{ row }">{{ formatPackCategory(row.category) || row.category || '' }}</template>
+                    </el-table-column>
                     <el-table-column prop="dept" label="科室" min-width="100" show-overflow-tooltip />
                     <el-table-column label="操作" width="70" align="center" fixed="right">
                       <template #default="{ row }">
-                        <el-button type="danger" link size="small" @click.stop="removeLinkedPack(row.id)">删除</el-button>
+                        <el-button type="danger" link size="small" @click.stop="removeLinkedPack(row.id)">移除</el-button>
                       </template>
                     </el-table-column>
                   </el-table>
@@ -214,12 +227,24 @@
                     <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
                     <el-table-column prop="unitName" label="单位" width="70" align="center" show-overflow-tooltip />
                     <el-table-column prop="qty" label="数量" width="70" align="center" />
-                    <el-table-column label="单价" width="90" align="right" header-align="center" show-overflow-tooltip>
-                      <template #default="{ row }">{{ formatPrice(row.unitPrice ?? row.costPrice) }}</template>
+                    <el-table-column label="清洗状态" width="108" align="center" header-align="center">
+                      <template #default="{ row }">
+                        <el-select
+                          v-model="row.washStatus"
+                          size="small"
+                          class="wash-status-select"
+                          @click.stop
+                        >
+                          <el-option label="合格" value="合格" />
+                          <el-option label="不合格" value="不合格" />
+                        </el-select>
+                      </template>
                     </el-table-column>
+                    <el-table-column prop="riskLevel" label="风险等级" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="materialName" label="材质" min-width="90" show-overflow-tooltip />
                     <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
                     <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
-                    <el-table-column label="操作" width="70" align="center" fixed="right">
+                    <el-table-column label="操作" width="70" align="center">
                       <template #default><span class="muted-op">—</span></template>
                     </el-table-column>
                   </el-table>
@@ -270,11 +295,26 @@
                 empty-text="暂无可引用的已审核回收单"
                 @selection-change="onRefBillSelectionChange"
               >
-                <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
+                <el-table-column type="selection" width="48" align="center" header-align="center" fixed :selectable="refBillSelectable" />
                 <el-table-column type="index" label="序号" width="64" align="center" fixed />
                 <el-table-column prop="billNo" label="回收单号" min-width="160" show-overflow-tooltip />
                 <el-table-column prop="deptName" label="科室" min-width="120" show-overflow-tooltip />
                 <el-table-column prop="packCount" label="包数" width="70" align="center" />
+                <el-table-column label="加急" width="58" align="center" header-align="center">
+                  <template #default="{ row }">
+                    <el-checkbox :model-value="!!row.urgent" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                  </template>
+                </el-table-column>
+                <el-table-column label="感染" width="58" align="center" header-align="center">
+                  <template #default="{ row }">
+                    <el-checkbox :model-value="!!row.infect" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                  </template>
+                </el-table-column>
+                <el-table-column label="状态" width="96" align="center" header-align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="refStatusTagType(billRefStatus(row))" size="small" effect="light">{{ billRefStatus(row) }}</el-tag>
+                  </template>
+                </el-table-column>
                 <el-table-column label="回收时间" min-width="160" show-overflow-tooltip>
                   <template #default="{ row }">{{ formatCreatedAt(row.recycAt) }}</template>
                 </el-table-column>
@@ -618,14 +658,36 @@ const linkedActivePack = computed(() =>
   (linkedPacks.value || []).find((x) => x.id === linkedActiveId.value) || null
 )
 const linkedActiveProducts = computed(() => linkedActivePack.value?.products || [])
-/** 已引用的回收单 id，引用弹窗中排除 */
-const linkedBillIds = computed(() => {
+const linkedPackIds = computed(() => {
   const set = new Set()
   for (const p of linkedPacks.value || []) {
-    if (p.billId) set.add(p.billId)
+    if (p.id) set.add(p.id)
   }
   return set
 })
+
+function billRefStatus(row) {
+  const packs = row?.packs || []
+  if (!packs.length) return '未引用'
+  const linked = linkedPackIds.value
+  let n = 0
+  for (const pack of packs) {
+    if (pack?.id && linked.has(pack.id)) n += 1
+  }
+  if (n <= 0) return '未引用'
+  if (n >= packs.length) return '已引用'
+  return '部分引用'
+}
+
+function refStatusTagType(status) {
+  if (status === '已引用') return 'success'
+  if (status === '部分引用') return 'warning'
+  return 'info'
+}
+
+function refBillSelectable(row) {
+  return billRefStatus(row) !== '已引用'
+}
 
 /** 引用回收单弹窗 */
 const refBillVisible = ref(false)
@@ -854,11 +916,8 @@ async function reload() {
 
 function isWashLedgerDevice(d) {
   if (!d || d.isActive === 0) return false
-  if (String(d.deviceStatus || '').trim() !== '在用') return false
-  const kind = String(d.deviceKind || '').toLowerCase()
-  const type = String(d.deviceType || '')
-  const name = String(d.deviceName || '')
-  return kind === 'washer' || type.includes('清洗') || name.includes('清洗')
+  const status = String(d.deviceStatus || '').trim()
+  return !status || status === '在用'
 }
 async function loadWashDevices() {
   try {
@@ -888,19 +947,23 @@ async function onDeviceChange(id) {
   }
 }
 
-function formatPrice(v) {
-  if (v == null || v === '') return ''
-  const n = Number(v)
-  return Number.isFinite(n) ? n.toFixed(2) : ''
-}
+const packCategoryOptions = [
+  { value: 'cssd_set', label: '常规包' },
+  { value: 'or_set', label: '手术室包' },
+  { value: 'loan', label: '寄消包' },
+  { value: 'external', label: '外来器械包' },
+  { value: 'test_bd', label: 'BD试验包' },
+  { value: 'test_pcd', label: 'PCD试验包' },
+  { value: 'test_bio', label: '生物试验包' },
+  { value: 'once', label: '一次性' },
+  { value: 'instrument', label: '常规包' },
+  { value: 'dressing', label: '敷料包' }
+]
 
 function formatPackCategory(v) {
   const s = String(v || '').trim()
   if (!s) return ''
-  if (s === 'external' || s === '外来器械包') return '外来器械包'
-  if (s === 'instrument' || s === '器械包' || s === '常规包') return '常规包'
-  if (s === 'dressing' || s === '敷料包') return '敷料包'
-  return s
+  return packCategoryOptions.find((x) => x.value === s || x.label === s)?.label || s
 }
 
 function mapTemplateProduct(row) {
@@ -916,8 +979,39 @@ function mapTemplateProduct(row) {
     costPrice: row?.costPrice ?? row?.unitPrice ?? null,
     manufacturerName: row?.manufacturerName || '',
     barcode: row?.barcode || '',
+    materialName: row?.materialName || '',
+    riskLevel: row?.instrumentCategory || row?.riskLevel || '',
+    washStatus: row?.washStatus || '合格',
     qty: row?.qty ?? 1
   }
+}
+
+function cloneTemplateProducts(items) {
+  return (items || []).map((row) => mapTemplateProduct(row))
+}
+
+const instrumentSnapCache = new Map()
+
+async function fillProductSnapshots(products) {
+  const need = (products || []).filter((p) => p.instrumentId && (!p.materialName || !p.riskLevel))
+  if (!need.length) return products
+  const missingIds = [...new Set(need.map((p) => p.instrumentId).filter((id) => id && !instrumentSnapCache.has(id)))]
+  if (missingIds.length) {
+    try {
+      const res = await http.get('/md/instruments', { params: { page: 1, size: 2000 }, silent: true })
+      const records = res?.data?.records || []
+      for (const inst of records) {
+        if (inst?.id) instrumentSnapCache.set(inst.id, inst)
+      }
+    } catch { /* ignore */ }
+  }
+  for (const p of products || []) {
+    const inst = instrumentSnapCache.get(p.instrumentId)
+    if (!inst) continue
+    if (!p.materialName) p.materialName = inst.materialName || ''
+    if (!p.riskLevel) p.riskLevel = inst.instrumentCategory || ''
+  }
+  return products
 }
 
 function currentStaffId() {
@@ -1028,7 +1122,8 @@ async function buildRecycleBillCandidate(bill, tplCache) {
         }
       }
       const cached = tplCache.get(templateId)
-      products = cached?.items || []
+      products = cloneTemplateProducts(cached?.items || [])
+      await fillProductSnapshots(products)
       category = formatPackCategory(cached?.tpl?.packCategory) || ''
     }
     packs.push({
@@ -1038,9 +1133,11 @@ async function buildRecycleBillCandidate(bill, tplCache) {
       billNo: bill.billNo || it.billNo || '',
       code: it.templateCode || '',
       name: it.templateName || '',
-      category: category || '器械包',
+      category: category || '',
       dept: bill.deptName || '',
       recycAt,
+      urgent: Number(it.urgentFlag) === 1,
+      infect: Number(it.contaminationFlag || it.infectFlag) === 1,
       products
     })
   }
@@ -1050,6 +1147,8 @@ async function buildRecycleBillCandidate(bill, tplCache) {
     deptName: bill.deptName || '',
     recycAt,
     packCount: packs.length,
+    urgent: packs.some((p) => p.urgent),
+    infect: packs.some((p) => p.infect),
     packs
   }
 }
@@ -1059,12 +1158,11 @@ async function loadRefBillCandidates() {
   try {
     const bills = (await http.get('/recycle', { params: { page: 1, size: 200 } })).data.records || []
     const approved = bills.filter((b) => isApprovedBill(b.billStatus))
-    const linkedIds = linkedBillIds.value
     const tplCache = new Map()
     const rows = []
     await Promise.all(
       approved.map(async (bill) => {
-        if (!bill?.id || linkedIds.has(bill.id)) return
+        if (!bill?.id) return
         try {
           const row = await buildRecycleBillCandidate(bill, tplCache)
           if (row) rows.push(row)
@@ -1087,7 +1185,7 @@ async function loadRefBillCandidates() {
 }
 
 function confirmRefBills() {
-  const picked = refBillSelected.value || []
+  const picked = (refBillSelected.value || []).filter((row) => billRefStatus(row) !== '已引用')
   if (!picked.length) {
     ElMessage.warning('请先勾选回收单')
     return
@@ -1121,9 +1219,8 @@ function confirmRefBills() {
 }
 
 async function saveBatch(mode = 'machine') {
-  const washMode = mode === 'hand' || mode === 'manual'
-    ? 'hand'
-    : (form.value.washMode === 'hand' ? 'hand' : 'machine')
+  const washMode = mode === 'hand' || mode === 'manual' ? 'hand' : 'machine'
+  form.value.washMode = washMode
   if (!form.value.deviceId) {
     ElMessage.warning('请选择清洗设备')
     return
@@ -1313,8 +1410,8 @@ watch(active, (tab) => {
   border-radius: 6px;
 }
 .wash-panel :deep(.add-item-dialog.ref-bill-dialog.el-dialog) {
-  width: min(920px, 92%) !important;
-  max-width: 920px !important;
+  width: min(1080px, 94%) !important;
+  max-width: 1080px !important;
   height: min(70vh, 640px) !important;
 }
 .wash-panel :deep(.add-item-dialog .el-dialog__header) {
@@ -1386,7 +1483,7 @@ watch(active, (tab) => {
   background: #fff;
   border: 1px solid #e6eaf0;
   border-radius: 6px;
-  padding: 3px;
+  padding: 6px 8px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   box-sizing: border-box;
 }
@@ -1402,14 +1499,46 @@ watch(active, (tab) => {
 .add-form-grid :deep(.el-form-item) {
   margin: 3px 8px 3px 0;
 }
-.add-field { width: 200px; }
-.add-field--bill { width: 180px; }
-.add-field--sm { width: 140px; }
-.add-field--datetime { width: 200px; }
-.add-form-grid :deep(.add-field--datetime.el-date-editor) {
-  width: 200px;
+.add-form-grid--compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
 }
-.add-field-remark { width: 320px; }
+.add-form-grid--compact :deep(.el-form-item) {
+  margin: 2px 0;
+}
+.add-form-grid--compact :deep(.el-form-item__label) {
+  width: auto !important;
+  padding-right: 6px;
+}
+.add-form-row-break {
+  flex-basis: 100%;
+  width: 100%;
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+.add-field { width: 200px; }
+.add-field--bill { width: 168px; }
+.add-field--sm { width: 140px; }
+.add-field--datetime { width: 186px; }
+.add-field--device { width: 156px; }
+.add-field--program { width: 140px; }
+.add-field--mode { width: 96px; }
+.add-field--staff { width: 118px; }
+.add-field--result { width: 108px; }
+.add-field--pack { width: 112px; }
+.add-form-grid :deep(.add-field--bill.el-input) { width: 168px; }
+.add-form-grid :deep(.add-field--datetime.el-date-editor) { width: 186px; }
+.add-form-grid :deep(.add-field--device.el-select) { width: 156px; }
+.add-form-grid :deep(.add-field--program.el-select) { width: 140px; }
+.add-form-grid :deep(.add-field--mode.el-select) { width: 96px; }
+.add-form-grid :deep(.add-field--staff.el-select) { width: 118px; }
+.add-form-grid :deep(.add-field--result.el-select) { width: 108px; }
+.add-form-grid :deep(.add-field--pack.el-input) { width: 112px; }
+.add-field-remark { width: 220px; }
+.add-form-grid :deep(.add-field-remark.el-input) { width: 220px; }
 .manage-view-hint {
   font-size: 13px;
   color: #606266;
@@ -1441,9 +1570,36 @@ watch(active, (tab) => {
   box-sizing: border-box;
 }
 .pack-cfg-tree-pane--bill {
-  width: 520px;
-  flex: 0 0 520px;
-  max-width: 55%;
+  width: 620px;
+  flex: 0 0 620px;
+  max-width: 58%;
+}
+.add-flag-check {
+  height: 22px;
+}
+.add-draft-table :deep(.add-flag-check .el-checkbox__label) {
+  display: none;
+}
+.add-draft-table :deep(.add-flag-check--ro.is-disabled) {
+  cursor: default;
+}
+.add-draft-table :deep(.add-flag-check--ro .el-checkbox__input.is-disabled .el-checkbox__inner) {
+  background-color: #fff;
+  border-color: #dcdfe6;
+}
+.add-draft-table :deep(.add-flag-check--ro .el-checkbox__input.is-disabled.is-checked .el-checkbox__inner) {
+  background-color: #f56c6c;
+  border-color: #f56c6c;
+}
+.add-draft-table :deep(.add-flag-check--ro .el-checkbox__input.is-disabled.is-checked .el-checkbox__inner::after) {
+  border-color: #fff;
+}
+.wash-status-select {
+  width: 92px;
+}
+.bill-detail-body .add-draft-table :deep(.wash-status-select .el-select__wrapper) {
+  min-height: 24px;
+  padding: 0 8px;
 }
 .muted-op {
   color: #94a3b8;

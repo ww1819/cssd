@@ -952,6 +952,7 @@ public class MdController {
             item.setBarcode(inst.getBarcode());
             item.setRegisterNo(inst.getRegisterNo());
             item.setMaterialName(inst.getMaterialName());
+            item.setInstrumentCategory(inst.getInstrumentCategory());
             item.setPackRequirement(inst.getPackRequirement());
             item.setWashMethod(inst.getWashMethod());
             item.setInstrumentImages(inst.getInstrumentImages());
@@ -1124,9 +1125,7 @@ public class MdController {
         if (e.getDeviceStatus() == null || e.getDeviceStatus().isBlank()) {
             e.setDeviceStatus("在用");
         }
-        if (e.getDeviceKind() == null || e.getDeviceKind().isBlank()) {
-            e.setDeviceKind(guessDeviceKind(e.getDeviceType()));
-        }
+        e.setDeviceKind(guessDeviceKind(e.getDeviceType(), e.getDeviceName()));
         return ApiResult.ok(upsert(deviceMapper, e, "device"));
     }
 
@@ -1290,12 +1289,11 @@ public class MdController {
         return ApiResult.ok();
     }
 
-    private static String guessDeviceKind(String deviceType) {
-        if (deviceType == null || deviceType.isBlank()) return "washer";
-        String t = deviceType.trim();
-        if (t.contains("灭菌") || t.equalsIgnoreCase("sterilizer")) return "sterilizer";
-        if (t.contains("封口") || t.equalsIgnoreCase("sealer")) return "sealer";
-        if (t.contains("清洗") || t.equalsIgnoreCase("washer")) return "washer";
+    private static String guessDeviceKind(String deviceType, String deviceName) {
+        String t = ((deviceType == null ? "" : deviceType) + " " + (deviceName == null ? "" : deviceName)).trim();
+        if (t.contains("灭菌") || t.toLowerCase().contains("sterilizer")) return "sterilizer";
+        if (t.contains("封口") || t.toLowerCase().contains("sealer")) return "sealer";
+        if (t.contains("清洗") || t.toLowerCase().contains("washer")) return "washer";
         return "washer";
     }
 

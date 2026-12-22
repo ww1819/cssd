@@ -37,6 +37,9 @@ public class CssdPackTemplateItem extends BaseEntity {
     private String registerNo;
     @TableField(exist = false)
     private String materialName;
+    /** 展示用：器械分类/风险等级，不落库 */
+    @TableField(exist = false)
+    private String instrumentCategory;
     @TableField(exist = false)
     private String packRequirement;
     @TableField(exist = false)
