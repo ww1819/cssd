@@ -206,6 +206,17 @@ public class FlowController {
         return ApiResult.ok(recycleWashPackService.startWash(id));
     }
 
+    @PostMapping("/wash/{id}/update")
+    public ApiResult<?> washUpdate(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        return ApiResult.ok(recycleWashPackService.updateWash(id, body));
+    }
+
+    @PostMapping("/wash/{id}/delete")
+    public ApiResult<?> washDelete(@PathVariable String id) {
+        recycleWashPackService.deleteWash(id);
+        return ApiResult.ok(null);
+    }
+
     @PostMapping("/wash/{id}/finish")
     public ApiResult<?> washFinish(@PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
         return ApiResult.ok(recycleWashPackService.finishWash(id, body));
@@ -226,6 +237,12 @@ public class FlowController {
         QueryWrapper<CssdWashBatch> w = new QueryWrapper<CssdWashBatch>().orderByDesc("created_at");
         orgScope.applyListFilter(w);
         return ApiResult.ok(washBatchMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
+    }
+
+    /** 已被有效清洗批引用的回收明细，供引用回收单判重 */
+    @GetMapping("/wash/referenced-items")
+    public ApiResult<?> washReferencedItems() {
+        return ApiResult.ok(recycleWashPackService.referencedRecycleItems());
     }
 
     @GetMapping("/wash/{id}/items")

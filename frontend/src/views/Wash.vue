@@ -80,7 +80,7 @@
         >
           <template #header>
             <div class="add-dialog-hd">
-              <span class="add-dialog-title">新建清洗批</span>
+              <span class="add-dialog-title">{{ editingBatchId ? '修改清洗批' : '新建清洗批' }}</span>
               <button type="button" class="add-dialog-close" title="关闭" @click="createVisible = false">关闭</button>
             </div>
           </template>
@@ -170,6 +170,7 @@
               </el-form>
             </div>
             <div class="add-action-box">
+              <el-button type="primary" :icon="Plus" @click="openManualPackDialog">手工新增包</el-button>
               <el-button type="primary" :icon="Plus" @click="openRefBillDialog">引用回收单</el-button>
             </div>
             <div class="pack-cfg-body bill-detail-body">
@@ -181,7 +182,7 @@
                     border
                     height="100%"
                     class="detail-table add-draft-table"
-                    empty-text="请点击「引用回收单」添加"
+                    empty-text="请点击「手工新增包」或「引用回收单」添加"
                     highlight-current-row
                     @row-click="onLinkedPackClick"
                     @current-change="onLinkedCurrentChange"
@@ -254,9 +255,106 @@
           </div>
           <template #footer>
             <div class="add-dialog-ft">
+              <el-button :loading="saving" @click="saveBatch('draft')">保存草稿</el-button>
               <el-button type="warning" :loading="saving" @click="saveBatch('hand')">手工登记</el-button>
               <el-button type="primary" :loading="saving" @click="saveBatch('machine')">机洗登记</el-button>
               <el-button :icon="Close" @click="createVisible = false">取消</el-button>
+            </div>
+          </template>
+        </el-dialog>
+
+        <!-- 手工新增包：查询包信息 -->
+        <el-dialog
+          v-model="manualPackVisible"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="washPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="wash-ref-bill-modal"
+          class="add-item-dialog manual-pack-dialog"
+          @opened="loadManualPackPage"
+          @closed="resetManualPackDialog"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">查询包信息</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="manualPackVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="add-dialog-main" v-loading="manualPackLoading">
+            <div class="add-search-box">
+              <el-form :inline="true" class="add-form-grid" @submit.prevent="searchManualPackPage">
+                <el-form-item label="关键字">
+                  <el-input
+                    v-model="manualPackKeyword"
+                    clearable
+                    placeholder="包编码 / 名称 / 简码"
+                    class="add-field-remark"
+                    @keyup.enter="searchManualPackPage"
+                  />
+                </el-form-item>
+                <el-form-item>
+                  <el-button type="primary" :icon="Search" @click="searchManualPackPage">搜索</el-button>
+                  <el-button :icon="Refresh" @click="resetManualPackQuery">重置</el-button>
+                </el-form-item>
+              </el-form>
+            </div>
+            <div class="pack-cfg-body">
+              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--manual">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    ref="manualPackTableRef"
+                    :data="manualPackRows"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="暂无器械包档案"
+                    highlight-current-row
+                    @selection-change="onManualPackSelectionChange"
+                    @row-click="onManualPackRowClick"
+                    @current-change="onManualPackCurrentChange"
+                  >
+                    <el-table-column type="selection" width="48" align="center" header-align="center" />
+                    <el-table-column type="index" label="序号" width="64" align="center" />
+                    <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
+                    <el-table-column prop="templateName" label="包名称" min-width="130" show-overflow-tooltip />
+                    <el-table-column label="包类别" min-width="100" show-overflow-tooltip>
+                      <template #default="{ row }">{{ formatPackCategory(row.packCategory) || row.packCategory || '' }}</template>
+                    </el-table-column>
+                    <el-table-column prop="ownerDeptName" label="科室" min-width="100" show-overflow-tooltip />
+                  </el-table>
+                </div>
+              </div>
+              <div class="pack-cfg-main">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    :data="manualPackProducts"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="请选择左侧包查看明细"
+                  >
+                    <el-table-column type="index" label="序号" width="64" align="center" />
+                    <el-table-column prop="instrumentCode" label="产品编码" min-width="110" show-overflow-tooltip />
+                    <el-table-column prop="instrumentName" label="产品名称" min-width="130" show-overflow-tooltip />
+                    <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="unitName" label="单位" width="70" align="center" />
+                    <el-table-column prop="qty" label="数量" width="70" align="center" />
+                    <el-table-column prop="riskLevel" label="风险等级" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="materialName" label="材质" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+                  </el-table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button :icon="Close" @click="manualPackVisible = false">取消</el-button>
+              <el-button type="primary" :icon="Check" :disabled="!manualPackSelected.length" @click="confirmManualPacks">确定</el-button>
             </div>
           </template>
         </el-dialog>
@@ -432,16 +530,13 @@
               <el-table-column label="检测" width="90" align="center">
                 <template #default="{ row }">{{ formatCheckResult(row.checkResult) }}</template>
               </el-table-column>
-              <el-table-column label="操作" width="160" align="center" fixed="right">
+              <el-table-column label="操作" width="140" align="center" fixed="right">
                 <template #default="{ row }">
-                  <el-button type="primary" link size="small" @click="viewBatch(row)">查看</el-button>
-                  <el-button
-                    v-if="normalizeStatus(row.batchStatus) === 'draft'"
-                    type="success"
-                    link
-                    size="small"
-                    @click="act('/wash/' + row.id + '/start')"
-                  >开始</el-button>
+                  <template v-if="normalizeStatus(row.batchStatus) === 'draft'">
+                    <el-button type="primary" link size="small" @click="editBatch(row)">修改</el-button>
+                    <el-button type="danger" link size="small" @click="deleteDraft(row)">删除</el-button>
+                  </template>
+                  <el-button v-else type="primary" link size="small" @click="viewBatch(row)">查看</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -593,7 +688,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Check, Close, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
 function isWashRoute() {
@@ -637,6 +732,8 @@ const runningPageSize = ref(10)
 
 const createVisible = ref(false)
 const saving = ref(false)
+const editingBatchId = ref('')
+const editingBatchItemIds = ref(new Set())
 /** 已引用到清洗批的包明细（左侧列表，对齐回收审批） */
 const linkedPacks = ref([])
 const linkedActiveId = ref('')
@@ -666,13 +763,20 @@ const linkedPackIds = computed(() => {
   return set
 })
 
+const savedReferencedItemIds = ref(new Set())
+
+function isPackReferenced(pack) {
+  const id = pack?.recycleItemId || pack?.id
+  if (!id) return false
+  return linkedPackIds.value.has(id) || savedReferencedItemIds.value.has(id)
+}
+
 function billRefStatus(row) {
   const packs = row?.packs || []
   if (!packs.length) return '未引用'
-  const linked = linkedPackIds.value
   let n = 0
   for (const pack of packs) {
-    if (pack?.id && linked.has(pack.id)) n += 1
+    if (isPackReferenced(pack)) n += 1
   }
   if (n <= 0) return '未引用'
   if (n >= packs.length) return '已引用'
@@ -686,8 +790,23 @@ function refStatusTagType(status) {
 }
 
 function refBillSelectable(row) {
-  return billRefStatus(row) !== '已引用'
+  return billRefStatus(row) === '未引用'
 }
+
+/** 手工新增包弹窗 */
+const manualPackVisible = ref(false)
+const manualPackLoading = ref(false)
+const manualPackKeyword = ref('')
+const manualPackApplied = ref('')
+const manualPackRows = ref([])
+const manualPackSelected = ref([])
+const manualPackActiveId = ref('')
+const manualPackTableRef = ref(null)
+const manualPackTplCache = new Map()
+const manualPackActive = computed(() =>
+  (manualPackRows.value || []).find((x) => x.id === manualPackActiveId.value) || null
+)
+const manualPackProducts = computed(() => manualPackActive.value?.products || [])
 
 /** 引用回收单弹窗 */
 const refBillVisible = ref(false)
@@ -1030,7 +1149,16 @@ async function allocWashBillNo() {
   } catch { /* 后端未重启时先空着，保存时再生成 */ }
   return ''
 }
+function parseWashRemark(remark) {
+  const s = String(remark || '')
+  const m = s.match(/^消毒包:([^；]*)(?:；(.*))?$/)
+  if (m) return { sterilePack: m[1] || '', remark: m[2] || '' }
+  return { sterilePack: '', remark: s }
+}
+
 async function openCreateDialog() {
+  editingBatchId.value = ''
+  editingBatchItemIds.value = new Set()
   await loadWashDevices()
   form.value = {
     batchNo: '',
@@ -1061,6 +1189,85 @@ function resetCreateForm() {
   linkedActiveId.value = ''
   saving.value = false
   refBillVisible.value = false
+  editingBatchId.value = ''
+  editingBatchItemIds.value = new Set()
+}
+
+async function editBatch(row) {
+  if (!row?.id || normalizeStatus(row.batchStatus) !== 'draft') {
+    ElMessage.warning('仅草稿状态可修改')
+    return
+  }
+  await loadWashDevices()
+  const parsed = parseWashRemark(row.remark)
+  editingBatchId.value = row.id
+  form.value = {
+    batchNo: row.batchNo || '',
+    startTime: formatCreatedAt(row.startedAt) || '',
+    endTime: formatCreatedAt(row.finishedAt) || '',
+    deviceId: row.deviceId || '',
+    sterilePack: parsed.sterilePack,
+    programId: row.programId || '',
+    washMode: row.washMode === 'hand' || row.washMode === 'manual' ? 'hand' : 'machine',
+    operatorId: row.operatorId || currentStaffId(),
+    checkerId: row.checkerId || '',
+    checkResult: row.checkResult || '',
+    remark: parsed.remark
+  }
+  linkedPacks.value = []
+  linkedActiveId.value = ''
+  createVisible.value = true
+  if (form.value.deviceId) {
+    await loadPrograms(form.value.deviceId)
+  }
+  try {
+    const items = (await http.get(`/wash/${row.id}/items`)).data || []
+    const arr = Array.isArray(items) ? items : []
+    const itemIds = new Set(arr.map((x) => x.recycleItemId).filter(Boolean))
+    editingBatchItemIds.value = itemIds
+    const billIds = [...new Set(arr.map((x) => x.recycleBillId).filter(Boolean))]
+    const bills = (await http.get('/recycle', { params: { page: 1, size: 200 } })).data.records || []
+    const billMap = new Map((bills || []).map((b) => [b.id, b]))
+    const tplCache = new Map()
+    const packs = []
+    for (const billId of billIds) {
+      const bill = billMap.get(billId) || { id: billId, billNo: arr.find((x) => x.recycleBillId === billId)?.recycleBillNo || '' }
+      const candidate = await buildRecycleBillCandidate(bill, tplCache)
+      for (const pack of candidate?.packs || []) {
+        if (itemIds.has(pack.id)) packs.push(pack)
+      }
+    }
+    linkedPacks.value = packs
+    linkedActiveId.value = packs[0]?.id || ''
+    await nextTick()
+    const hit = linkedPacks.value.find((x) => x.id === linkedActiveId.value)
+    linkedTableRef.value?.setCurrentRow?.(hit || null)
+  } catch (e) {
+    ElMessage.error(e?.message || '加载草稿明细失败')
+  }
+}
+
+async function deleteDraft(row) {
+  if (!row?.id || normalizeStatus(row.batchStatus) !== 'draft') {
+    ElMessage.warning('仅草稿状态可删除')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(`确认删除清洗草稿「${row.batchNo || ''}」？`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/wash/${row.id}/delete`, {})
+    ElMessage.success('已删除')
+    await reload()
+  } catch (e) {
+    ElMessage.error(e?.message || '删除失败')
+  }
 }
 
 function onLinkedPackClick(row) {
@@ -1153,9 +1360,42 @@ async function buildRecycleBillCandidate(bill, tplCache) {
   }
 }
 
+async function loadSavedReferencedItemIds() {
+  const ids = new Set()
+  try {
+    const res = await http.get('/wash/referenced-items', { silent: true })
+    const arr = res?.data?.recycleItemIds || res?.data || []
+    for (const id of Array.isArray(arr) ? arr : []) {
+      if (id) ids.add(id)
+    }
+    for (const id of editingBatchItemIds.value || []) ids.delete(id)
+    savedReferencedItemIds.value = ids
+    return
+  } catch { /* 后端未重启时走列表回退 */ }
+  try {
+    const batches = (await http.get('/wash', { params: { page: 1, size: 200 }, silent: true })).data?.records || []
+    await Promise.all(
+      (batches || []).map(async (batch) => {
+        const status = String(batch?.batchStatus || '').trim().toLowerCase()
+        if (!batch?.id || status === 'voided' || batch?.checkResult === 'fail') return
+        if (editingBatchId.value && batch.id === editingBatchId.value) return
+        try {
+          const items = (await http.get(`/wash/${batch.id}/items`, { silent: true })).data || []
+          for (const it of Array.isArray(items) ? items : []) {
+            if (it?.recycleItemId) ids.add(it.recycleItemId)
+          }
+        } catch { /* skip */ }
+      })
+    )
+  } catch { /* ignore */ }
+  for (const id of editingBatchItemIds.value || []) ids.delete(id)
+  savedReferencedItemIds.value = ids
+}
+
 async function loadRefBillCandidates() {
   refBillLoading.value = true
   try {
+    await loadSavedReferencedItemIds()
     const bills = (await http.get('/recycle', { params: { page: 1, size: 200 } })).data.records || []
     const approved = bills.filter((b) => isApprovedBill(b.billStatus))
     const tplCache = new Map()
@@ -1185,23 +1425,24 @@ async function loadRefBillCandidates() {
 }
 
 function confirmRefBills() {
-  const picked = (refBillSelected.value || []).filter((row) => billRefStatus(row) !== '已引用')
+  const picked = (refBillSelected.value || []).filter((row) => billRefStatus(row) === '未引用')
   if (!picked.length) {
-    ElMessage.warning('请先勾选回收单')
+    ElMessage.warning('请先勾选未引用的回收单')
     return
   }
   const existPackIds = new Set((linkedPacks.value || []).map((x) => x.id))
   const toAdd = []
   for (const bill of picked) {
     for (const pack of bill.packs || []) {
-      if (pack?.id && !existPackIds.has(pack.id)) {
+      const rid = pack?.recycleItemId || pack?.id
+      if (rid && !existPackIds.has(rid) && !savedReferencedItemIds.value.has(rid)) {
         toAdd.push(pack)
-        existPackIds.add(pack.id)
+        existPackIds.add(rid)
       }
     }
   }
   if (!toAdd.length) {
-    ElMessage.warning('所选回收单没有可添的包')
+    ElMessage.warning('所选回收单已引用，不能重复引用')
     return
   }
   linkedPacks.value = [...linkedPacks.value, ...toAdd]
@@ -1219,13 +1460,16 @@ function confirmRefBills() {
 }
 
 async function saveBatch(mode = 'machine') {
-  const washMode = mode === 'hand' || mode === 'manual' ? 'hand' : 'machine'
+  const isDraft = mode === 'draft'
+  const washMode = isDraft
+    ? (form.value.washMode === 'hand' ? 'hand' : 'machine')
+    : (mode === 'hand' || mode === 'manual' ? 'hand' : 'machine')
   form.value.washMode = washMode
-  if (!form.value.deviceId) {
+  if (!isDraft && !form.value.deviceId) {
     ElMessage.warning('请选择清洗设备')
     return
   }
-  if (washMode === 'machine' && !form.value.programId) {
+  if (!isDraft && washMode === 'machine' && !form.value.programId) {
     ElMessage.warning('请选择清洗程序')
     return
   }
@@ -1247,7 +1491,7 @@ async function saveBatch(mode = 'machine') {
     const remarkParts = []
     if (form.value.sterilePack) remarkParts.push(`消毒包:${form.value.sterilePack}`)
     if (form.value.remark) remarkParts.push(form.value.remark)
-    await http.post('/wash', {
+    const payload = {
       batchNo: form.value.batchNo || null,
       washMode,
       deviceId: form.value.deviceId,
@@ -1260,8 +1504,13 @@ async function saveBatch(mode = 'machine') {
       sterilePack: form.value.sterilePack || '',
       remark: remarkParts.join('；') || '',
       recycleItemIds: ids
-    })
-    ElMessage.success(washMode === 'hand' ? '手工登记已保存' : '机洗登记已保存')
+    }
+    if (editingBatchId.value) {
+      await http.post(`/wash/${editingBatchId.value}/update`, payload)
+    } else {
+      await http.post('/wash', payload)
+    }
+    ElMessage.success(isDraft ? '草稿已保存' : (editingBatchId.value ? '修改已保存' : (washMode === 'hand' ? '手工登记已保存' : '机洗登记已保存')))
     createVisible.value = false
     await reload()
     page.value = 1

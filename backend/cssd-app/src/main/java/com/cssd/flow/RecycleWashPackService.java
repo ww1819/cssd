@@ -1,6 +1,7 @@
 package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.cssd.common.BizException;
 import com.cssd.infra.entity.CssdBasket;
 import com.cssd.infra.entity.CssdDept;
@@ -338,6 +339,9 @@ public class RecycleWashPackService {
                 throw new BizException("回收明细不存在");
             }
             support.requireOrg(ri.getOrgId());
+            if (recycleItemReferenced(rid, null)) {
+                throw new BizException("回收单已被引用，不能重复引用：" + (ri.getBillNo() == null ? rid : ri.getBillNo()));
+            }
             CssdWashItem wi = new CssdWashItem();
             wi.setId(support.id());
             wi.setOrgId(batch.getOrgId());
@@ -359,6 +363,115 @@ public class RecycleWashPackService {
             washItemMapper.insert(wi);
         }
         return batch;
+    }
+
+    @Transactional
+    public CssdWashBatch updateWash(String id, Map<String, Object> body) {
+        CssdWashBatch batch = washBatchMapper.selectById(id);
+        if (batch == null || !"draft".equals(batch.getBatchStatus())) {
+            throw new BizException("仅草稿批次可修改");
+        }
+        support.requireOrg(batch.getOrgId());
+        LoginUser user = support.user();
+        batch.setWashMode(str(body.getOrDefault("washMode", batch.getWashMode() == null ? "machine" : batch.getWashMode())));
+        String deviceId = str(body.get("deviceId"));
+        if (deviceId != null && !deviceId.isBlank()) {
+            CssdDevice d = deviceMapper.selectById(deviceId);
+            if (d != null) {
+                support.requireOrg(d.getOrgId());
+                batch.setDeviceId(d.getId());
+                batch.setDeviceCode(d.getDeviceCode());
+                batch.setDeviceName(d.getDeviceName());
+                batch.setDeviceNo(d.getDeviceNo());
+            }
+        } else {
+            batch.setDeviceId(null);
+            batch.setDeviceCode(null);
+            batch.setDeviceName(null);
+            batch.setDeviceNo(null);
+        }
+        String programId = str(body.get("programId"));
+        if (programId != null && !programId.isBlank()) {
+            CssdDeviceProgram p = programMapper.selectById(programId);
+            if (p != null) {
+                batch.setProgramId(p.getId());
+                batch.setProgramCode(p.getProgramCode());
+                batch.setProgramName(p.getProgramName());
+            }
+        } else {
+            batch.setProgramId(null);
+            batch.setProgramCode(null);
+            batch.setProgramName(null);
+        }
+        fillWashStaff(batch, str(body.get("operatorId")), true, user);
+        String checkerId = str(body.get("checkerId"));
+        if (checkerId != null && !checkerId.isBlank()) {
+            fillWashStaff(batch, checkerId, false, user);
+        } else {
+            batch.setCheckerId(null);
+            batch.setCheckerNo(null);
+            batch.setCheckerName(null);
+        }
+        String checkResult = str(body.get("checkResult"));
+        if (checkResult != null && !checkResult.isBlank()) {
+            batch.setCheckResult(checkResult);
+            batch.setCheckedAt(support.now());
+        } else {
+            batch.setCheckResult(null);
+            batch.setCheckedAt(null);
+        }
+        batch.setRemark(str(body.get("remark")));
+        batch.setStartedAt(parseDateTime(str(body.get("startTime"))));
+        batch.setFinishedAt(parseDateTime(str(body.get("endTime"))));
+        washBatchMapper.updateById(batch);
+
+        List<String> recycleItemIds = (List<String>) body.get("recycleItemIds");
+        if (recycleItemIds == null || recycleItemIds.isEmpty()) {
+            throw new BizException("请选择入洗回收明细");
+        }
+        washItemMapper.delete(new LambdaQueryWrapper<CssdWashItem>().eq(CssdWashItem::getBatchId, id));
+        int line = 1;
+        for (String rid : recycleItemIds) {
+            CssdRecycleItem ri = recycleItemMapper.selectById(rid);
+            if (ri == null) {
+                throw new BizException("回收明细不存在");
+            }
+            support.requireOrg(ri.getOrgId());
+            if (recycleItemReferenced(rid, id)) {
+                throw new BizException("回收单已被引用，不能重复引用：" + (ri.getBillNo() == null ? rid : ri.getBillNo()));
+            }
+            CssdWashItem wi = new CssdWashItem();
+            wi.setId(support.id());
+            wi.setOrgId(batch.getOrgId());
+            wi.setOrgCode(batch.getOrgCode());
+            wi.setBatchId(batch.getId());
+            wi.setBatchNo(batch.getBatchNo());
+            wi.setLineNo(line++);
+            wi.setBasketId(ri.getBasketId());
+            wi.setBasketCode(ri.getBasketCode());
+            wi.setBasketName(ri.getBasketName());
+            wi.setRecycleBillId(ri.getBillId());
+            wi.setRecycleBillNo(ri.getBillNo());
+            wi.setRecycleItemId(ri.getId());
+            wi.setInstanceId(ri.getInstanceId());
+            wi.setBarcode(ri.getBarcode());
+            wi.setTemplateId(ri.getTemplateId());
+            wi.setTemplateCode(ri.getTemplateCode());
+            wi.setTemplateName(ri.getTemplateName());
+            washItemMapper.insert(wi);
+        }
+        return batch;
+    }
+
+    @Transactional
+    public void deleteWash(String id) {
+        CssdWashBatch batch = washBatchMapper.selectById(id);
+        if (batch == null || !"draft".equals(batch.getBatchStatus())) {
+            throw new BizException("仅草稿批次可删除");
+        }
+        support.requireOrg(batch.getOrgId());
+        washItemMapper.delete(new LambdaQueryWrapper<CssdWashItem>().eq(CssdWashItem::getBatchId, id));
+        washBatchMapper.deleteById(id);
     }
 
     @Transactional
@@ -579,6 +692,44 @@ public class RecycleWashPackService {
             }
         }
         return inst;
+    }
+
+    public Map<String, Object> referencedRecycleItems() {
+        QueryWrapper<CssdWashItem> w = new QueryWrapper<>();
+        support.applyListFilter(w);
+        List<CssdWashItem> items = washItemMapper.selectList(w);
+        java.util.LinkedHashSet<String> itemIds = new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<String> billIds = new java.util.LinkedHashSet<>();
+        for (CssdWashItem wi : items) {
+            if (wi.getRecycleItemId() == null || wi.getRecycleItemId().isBlank()) continue;
+            if (!recycleItemReferencedOnBatch(wi.getBatchId())) continue;
+            itemIds.add(wi.getRecycleItemId());
+            if (wi.getRecycleBillId() != null && !wi.getRecycleBillId().isBlank()) {
+                billIds.add(wi.getRecycleBillId());
+            }
+        }
+        Map<String, Object> out = new java.util.HashMap<>();
+        out.put("recycleItemIds", new java.util.ArrayList<>(itemIds));
+        out.put("recycleBillIds", new java.util.ArrayList<>(billIds));
+        return out;
+    }
+
+    private boolean recycleItemReferenced(String recycleItemId, String excludeBatchId) {
+        List<CssdWashItem> items = washItemMapper.selectList(new LambdaQueryWrapper<CssdWashItem>()
+                .eq(CssdWashItem::getRecycleItemId, recycleItemId));
+        for (CssdWashItem wi : items) {
+            if (excludeBatchId != null && excludeBatchId.equals(wi.getBatchId())) continue;
+            if (recycleItemReferencedOnBatch(wi.getBatchId())) return true;
+        }
+        return false;
+    }
+
+    private boolean recycleItemReferencedOnBatch(String batchId) {
+        if (batchId == null || batchId.isBlank()) return false;
+        CssdWashBatch batch = washBatchMapper.selectById(batchId);
+        if (batch == null) return false;
+        if ("voided".equals(batch.getBatchStatus())) return false;
+        return !"fail".equals(batch.getCheckResult());
     }
 
     private boolean washedPass(String recycleItemId) {
