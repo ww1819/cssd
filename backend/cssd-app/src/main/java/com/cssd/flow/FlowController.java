@@ -29,6 +29,7 @@ import com.cssd.infra.mapper.CssdSterLoadItemMapper;
 import com.cssd.infra.mapper.CssdSterLoadMapper;
 import com.cssd.infra.mapper.CssdWashBatchMapper;
 import com.cssd.infra.mapper.CssdWashItemMapper;
+import com.cssd.security.OrgScope;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,6 +65,7 @@ public class FlowController {
     private final CssdDistBillMapper distBillMapper;
     private final CssdRecallMapper recallMapper;
     private final CssdRecallItemMapper recallItemMapper;
+    private final OrgScope orgScope;
 
     public FlowController(RecycleWashPackService recycleWashPackService, SterMonitorService sterMonitorService,
                           DistUseService distUseService, BypassService bypassService, PrintService printService,
@@ -74,7 +76,8 @@ public class FlowController {
                           CssdPackInstanceMapper instanceMapper, CssdSterLoadMapper loadMapper,
                           CssdSterLoadItemMapper loadItemMapper, CssdMonitorMapper monitorMapper,
                           CssdApplyBillMapper applyBillMapper, CssdDistBillMapper distBillMapper,
-                          CssdRecallMapper recallMapper, CssdRecallItemMapper recallItemMapper) {
+                          CssdRecallMapper recallMapper, CssdRecallItemMapper recallItemMapper,
+                          OrgScope orgScope) {
         this.recycleWashPackService = recycleWashPackService;
         this.sterMonitorService = sterMonitorService;
         this.distUseService = distUseService;
@@ -96,6 +99,7 @@ public class FlowController {
         this.distBillMapper = distBillMapper;
         this.recallMapper = recallMapper;
         this.recallItemMapper = recallItemMapper;
+        this.orgScope = orgScope;
     }
 
     @PostMapping("/recycle/submit")
@@ -117,12 +121,18 @@ public class FlowController {
 
     @GetMapping("/recycle")
     public ApiResult<?> recycleList(PageQuery q) {
-        return ApiResult.ok(recycleBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdRecycleBill>().orderByDesc("created_at")));
+        QueryWrapper<CssdRecycleBill> w = new QueryWrapper<CssdRecycleBill>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(recycleBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @GetMapping("/recycle/{id}/items")
     public ApiResult<?> recycleItems(@PathVariable String id) {
+        CssdRecycleBill bill = recycleBillMapper.selectById(id);
+        if (bill == null) {
+            throw new com.cssd.common.BizException(404, "回收单不存在");
+        }
+        orgScope.requireAccess(bill.getOrgId());
         return ApiResult.ok(recycleItemMapper.selectList(new QueryWrapper<CssdRecycleItem>().eq("bill_id", id)));
     }
 
@@ -134,8 +144,9 @@ public class FlowController {
     public ApiResult<?> recyclePurgeOthers(@RequestBody(required = false) Map<String, Object> body) {
         String keepBillNo = body == null || body.get("keepBillNo") == null ? "" : String.valueOf(body.get("keepBillNo")).trim();
         String keepId = body == null || body.get("keepId") == null ? "" : String.valueOf(body.get("keepId")).trim();
-        List<CssdRecycleBill> all = recycleBillMapper.selectList(
-                new QueryWrapper<CssdRecycleBill>().orderByDesc("recyc_at").orderByDesc("created_at"));
+        QueryWrapper<CssdRecycleBill> purgeW = new QueryWrapper<CssdRecycleBill>().orderByDesc("recyc_at").orderByDesc("created_at");
+        orgScope.applyListFilter(purgeW);
+        List<CssdRecycleBill> all = recycleBillMapper.selectList(purgeW);
         if (all == null || all.isEmpty()) {
             return ApiResult.ok(Map.of("deleted", 0, "keptBillNo", ""));
         }
@@ -168,6 +179,7 @@ public class FlowController {
         if (bill == null || (bill.getIsDeleted() != null && bill.getIsDeleted() == 1)) {
             throw new com.cssd.common.BizException(404, "回收单不存在");
         }
+        orgScope.requireAccess(bill.getOrgId());
         String raw = bill.getBillStatus() == null ? "" : bill.getBillStatus().trim();
         String st = raw.toLowerCase();
         if (!"submitted".equals(st) && !"已提交".equals(raw) && !"未审核".equals(raw)) {
@@ -176,6 +188,12 @@ public class FlowController {
         bill.setBillStatus("approved");
         recycleBillMapper.updateById(bill);
         return ApiResult.ok(bill);
+    }
+
+    /** 预取清洗批单号 */
+    @GetMapping("/wash/next-bill-no")
+    public ApiResult<?> washNextBillNo() {
+        return ApiResult.ok(recycleWashPackService.nextWashBillNo());
     }
 
     @PostMapping("/wash")
@@ -205,12 +223,18 @@ public class FlowController {
 
     @GetMapping("/wash")
     public ApiResult<?> washList(PageQuery q) {
-        return ApiResult.ok(washBatchMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdWashBatch>().orderByDesc("created_at")));
+        QueryWrapper<CssdWashBatch> w = new QueryWrapper<CssdWashBatch>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(washBatchMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @GetMapping("/wash/{id}/items")
     public ApiResult<?> washItems(@PathVariable String id) {
+        CssdWashBatch batch = washBatchMapper.selectById(id);
+        if (batch == null) {
+            throw new com.cssd.common.BizException(404, "清洗批不存在");
+        }
+        orgScope.requireAccess(batch.getOrgId());
         return ApiResult.ok(washItemMapper.selectList(new QueryWrapper<CssdWashItem>().eq("batch_id", id)));
     }
 
@@ -232,6 +256,7 @@ public class FlowController {
     @GetMapping("/instances")
     public ApiResult<?> instances(PageQuery q) {
         QueryWrapper<CssdPackInstance> w = new QueryWrapper<CssdPackInstance>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
         if (q.getStatus() != null && !q.getStatus().isBlank()) {
             w.eq("status", q.getStatus());
         }
@@ -280,12 +305,18 @@ public class FlowController {
 
     @GetMapping("/ster")
     public ApiResult<?> sterList(PageQuery q) {
-        return ApiResult.ok(loadMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdSterLoad>().orderByDesc("created_at")));
+        QueryWrapper<CssdSterLoad> w = new QueryWrapper<CssdSterLoad>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(loadMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @GetMapping("/ster/{id}/items")
     public ApiResult<?> sterItems(@PathVariable String id) {
+        CssdSterLoad load = loadMapper.selectById(id);
+        if (load == null) {
+            throw new com.cssd.common.BizException(404, "灭菌锅次不存在");
+        }
+        orgScope.requireAccess(load.getOrgId());
         return ApiResult.ok(loadItemMapper.selectList(new QueryWrapper<CssdSterLoadItem>().eq("load_id", id)));
     }
 
@@ -296,8 +327,9 @@ public class FlowController {
 
     @GetMapping("/monitor")
     public ApiResult<?> monitorList(PageQuery q) {
-        return ApiResult.ok(monitorMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdMonitor>().orderByDesc("created_at")));
+        QueryWrapper<CssdMonitor> w = new QueryWrapper<CssdMonitor>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(monitorMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @PostMapping("/store")
@@ -312,8 +344,9 @@ public class FlowController {
 
     @GetMapping("/apply")
     public ApiResult<?> applyList(PageQuery q) {
-        return ApiResult.ok(applyBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdApplyBill>().orderByDesc("created_at")));
+        QueryWrapper<CssdApplyBill> w = new QueryWrapper<CssdApplyBill>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(applyBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @PostMapping("/dist")
@@ -333,8 +366,9 @@ public class FlowController {
 
     @GetMapping("/dist")
     public ApiResult<?> distList(PageQuery q) {
-        return ApiResult.ok(distBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdDistBill>().orderByDesc("created_at")));
+        QueryWrapper<CssdDistBill> w = new QueryWrapper<CssdDistBill>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(distBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @PostMapping("/use/pre")
@@ -397,12 +431,18 @@ public class FlowController {
 
     @GetMapping("/recall")
     public ApiResult<?> recalls(PageQuery q) {
-        return ApiResult.ok(recallMapper.selectPage(new Page<>(q.getPage(), q.getSize()),
-                new QueryWrapper<CssdRecall>().orderByDesc("created_at")));
+        QueryWrapper<CssdRecall> w = new QueryWrapper<CssdRecall>().orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        return ApiResult.ok(recallMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     @GetMapping("/recall/{id}/items")
     public ApiResult<?> recallItems(@PathVariable String id) {
+        CssdRecall recall = recallMapper.selectById(id);
+        if (recall == null) {
+            throw new com.cssd.common.BizException(404, "召回单不存在");
+        }
+        orgScope.requireAccess(recall.getOrgId());
         return ApiResult.ok(recallItemMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.cssd.infra.entity.CssdRecallItem>()
                         .eq("recall_id", id)));

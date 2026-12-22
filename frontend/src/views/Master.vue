@@ -1,5 +1,5 @@
 <template>
-  <div class="page md-page" :class="{ 'md-page--compact': active === 'templates' }">
+  <div class="page md-page" :class="{ 'md-page--compact': active === 'templates' || active === 'devices' }">
     <!-- 组织机构 -->
     <template v-if="active === 'org'">
       <div ref="orgPanelRef" class="org-panel">
@@ -1291,26 +1291,31 @@
               @row-dblclick="onTplRowDblclick"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" />
-              <el-table-column type="index" label="序号" width="64" align="center" :index="tplIndex" />
-              <el-table-column prop="ownerDeptName" label="科室" min-width="120" show-overflow-tooltip />
-              <el-table-column prop="templateCode" label="包编码" min-width="120" sortable show-overflow-tooltip />
-              <el-table-column prop="templateName" label="包名称" min-width="140" sortable show-overflow-tooltip />
-              <el-table-column prop="shortCode" label="简码" min-width="90" show-overflow-tooltip />
-              <el-table-column label="包类别" min-width="110" show-overflow-tooltip>
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="tplIndex" />
+              <el-table-column prop="ownerDeptName" label="科室" min-width="120" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="templateCode" label="包编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="templateName" label="包名称" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="shortCode" label="简码" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column label="包类别" min-width="110" header-align="center" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatPackCategory(row.packCategory) }}</template>
               </el-table-column>
-              <el-table-column prop="shelfLifeDays" label="有效期(天)" width="100" align="center" />
-              <el-table-column prop="basketLoadQty" label="一篮装量" width="90" align="center" />
-              <el-table-column label="需入库" width="80" align="center">
+              <el-table-column prop="shelfLifeDays" label="有效期(天)" width="100" align="center" header-align="center" />
+              <el-table-column prop="basketLoadQty" label="一篮装量" width="90" align="center" header-align="center" />
+              <el-table-column label="需入库" width="80" align="center" header-align="center">
                 <template #default="{ row }">{{ row.needStore === 0 ? '否' : '是' }}</template>
               </el-table-column>
-              <el-table-column label="是否启用" width="90" align="center">
+              <el-table-column label="图片" width="80" align="center" header-align="center">
                 <template #default="{ row }">
-                  <el-tag v-if="row.isActive !== 0" type="success" size="small" effect="light">启用</el-tag>
-                  <el-tag v-else type="info" size="small" effect="light">停用</el-tag>
+                  <el-button link type="primary" @click="previewTplPackImages(row)">预览</el-button>
                 </template>
               </el-table-column>
-              <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
+              <el-table-column label="启用" width="80" align="center" header-align="center">
+                <template #default="{ row }">
+                  <el-icon v-if="row.isActive !== 0" class="tpl-enable-icon is-yes" title="是"><CircleCheck /></el-icon>
+                  <el-icon v-else class="tpl-enable-icon is-no" title="否"><CircleClose /></el-icon>
+                </template>
+              </el-table-column>
+              <el-table-column prop="remark" label="备注" min-width="140" header-align="center" show-overflow-tooltip />
               <el-table-column label="操作" width="210" fixed="right" align="center" header-align="center">
                 <template #default="{ row }">
                   <div class="org-ops">
@@ -1426,6 +1431,9 @@
                 <el-form-item label="备注" prop="remark" class="add-form-remark">
                   <el-input v-model="tplForm.remark" clearable maxlength="500" placeholder="备注" class="add-field-remark" />
                 </el-form-item>
+                <el-form-item>
+                  <el-button type="primary" plain :icon="Upload" @click="openTplPackImages">上传</el-button>
+                </el-form-item>
               </el-form>
             </div>
 
@@ -1489,6 +1497,11 @@
                 </el-table-column>
                 <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
                 <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+                <el-table-column label="图片" width="80" align="center" header-align="center">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="previewInstrumentImages(row)">预览</el-button>
+                  </template>
+                </el-table-column>
                 <el-table-column label="操作" width="90" align="center" header-align="center" fixed="right">
                   <template #default="{ $index }">
                     <el-button type="danger" link size="small" @click="removeTplDraftItem($index)">删除</el-button>
@@ -1501,6 +1514,52 @@
             <div class="add-dialog-ft">
               <el-button @click="tplDrawerVisible = false">取消</el-button>
               <el-button type="primary" :loading="tplSaving" @click="submitTplForm">保存</el-button>
+            </div>
+          </template>
+        </el-dialog>
+
+        <el-dialog
+          v-model="tplPackImageVisible"
+          destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="tplPanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="tpl-dialog-modal"
+          class="tpl-item-dialog tpl-pack-image-dialog"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">上传包图片{{ tplForm.templateName ? ` — ${tplForm.templateName}` : '' }}</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="tplPackImageVisible = false">关闭</button>
+            </div>
+          </template>
+          <div class="tpl-pack-image-main">
+            <div class="device-ext-toolbar">
+              <el-upload
+                :auto-upload="false"
+                :show-file-list="false"
+                accept=".jpg,.jpeg,.png,.webp,.gif"
+                :on-change="onTplPackImageChange"
+              >
+                <el-button type="primary" plain>上传图片</el-button>
+              </el-upload>
+              <span class="hint">支持 jpg/png，单张不超过 3MB</span>
+            </div>
+            <div v-if="tplPackImageList.length" class="device-image-grid">
+              <div v-for="(img, idx) in tplPackImageList" :key="`${img.name}-${idx}`" class="device-image-item">
+                <img :src="img.dataUrl" :alt="img.name" />
+                <div class="device-image-meta">
+                  <span :title="img.name">{{ img.name }}</span>
+                  <el-button link type="danger" @click="removeTplPackImage(idx)">删除</el-button>
+                </div>
+              </div>
+            </div>
+            <el-empty v-else description="暂无包图片" :image-size="72" />
+          </div>
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button type="primary" @click="tplPackImageVisible = false">确定</el-button>
             </div>
           </template>
         </el-dialog>
@@ -1787,32 +1846,6 @@
             @size-change="onInstrumentPageSizeChange"
           />
         </div>
-        <el-dialog
-          v-model="instrumentPreviewVisible"
-          :title="instrumentPreviewTitle"
-          width="720px"
-          class="org-auth-dialog"
-          append-to-body
-          destroy-on-close
-        >
-          <div v-if="instrumentPreviewImages.length" class="instrument-preview-grid">
-            <el-image
-              v-for="(img, idx) in instrumentPreviewImages"
-              :key="`${img.name}-${idx}`"
-              :src="img.dataUrl"
-              :preview-src-list="instrumentPreviewImages.map((x) => x.dataUrl)"
-              :initial-index="idx"
-              fit="contain"
-              class="instrument-preview-img"
-            />
-          </div>
-          <el-empty v-else description="暂无图片" />
-          <template #footer>
-            <div class="auth-footer">
-              <el-button @click="instrumentPreviewVisible = false">关闭</el-button>
-            </div>
-          </template>
-        </el-dialog>
         <el-dialog
           v-model="instrumentDrawerVisible"
           width="100%"
@@ -2182,97 +2215,105 @@
       </div>
     </template>
 
-    <!-- 设备维护 -->
+    <!-- 设备台账：布局对齐常规回收 -->
     <template v-else-if="active === 'devices'">
-      <div ref="devicePanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="deviceKeyword"
-            clearable
-            placeholder="搜索设备编码 / 名称 / 厂家 / 供应商"
-            class="toolbar-search"
-            @keyup.enter="searchDevicePage"
-            @clear="searchDevicePage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchDevicePage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadDevicePage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openDeviceCreate">新增</el-button>
+      <div ref="devicePanelRef" class="org-panel tpl-panel device-ledger">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchDevicePage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="deviceKeyword"
+                clearable
+                placeholder="设备编码 / 名称 / 厂家 / 供应商"
+                class="md-search-input"
+                @keyup.enter="searchDevicePage"
+                @clear="searchDevicePage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchDevicePage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetDeviceQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="deviceTableRef"
-            v-loading="deviceLoading"
-            :data="deviceRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="deviceRowClassName"
-            @selection-change="onDeviceSelectionChange"
-            @row-dblclick="onDeviceRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="deviceIndex" />
-            <el-table-column prop="deviceCode" label="设备编码" min-width="110" sortable show-overflow-tooltip />
-            <el-table-column prop="deviceName" label="设备名称" min-width="120" sortable show-overflow-tooltip />
-            <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="unit" label="单位" width="70" />
-            <el-table-column prop="originalValue" label="原值(元)" width="100" />
-            <el-table-column prop="serialNo" label="序列号(SN)" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="deviceType" label="设备类型" min-width="100" show-overflow-tooltip />
-            <el-table-column prop="installLocation" label="安装位置" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="areaName" label="所在区域" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="capabilityParams" label="设备能力参数" min-width="130" show-overflow-tooltip />
-            <el-table-column prop="enabledDate" label="启用日期" width="110" />
-            <el-table-column prop="deviceStatus" label="设备状态" width="90" />
-            <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="vendorName" label="供应商" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="brandName" label="品牌" min-width="100" show-overflow-tooltip />
-            <el-table-column prop="countryName" label="国别" width="90" show-overflow-tooltip />
-            <el-table-column prop="deviceRegNo" label="医疗器械注册证号" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="productionDate" label="生产日期" width="110" />
-            <el-table-column prop="operatorName" label="设备操作责任人" min-width="120" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openDeviceEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteDeviceRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" @click="openDeviceCreate">新增</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="devicePage"
-            v-model:page-size="devicePageSize"
-            :total="deviceTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadDevicePage"
-            @size-change="onDevicePageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="deviceTableRef"
+              v-loading="deviceLoading"
+              :data="deviceRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="deviceRowClassName"
+              @selection-change="onDeviceSelectionChange"
+              @row-dblclick="onDeviceRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="deviceIndex" fixed />
+              <el-table-column prop="deviceCode" label="设备编码" min-width="110" sortable show-overflow-tooltip />
+              <el-table-column prop="deviceName" label="设备名称" min-width="120" sortable show-overflow-tooltip />
+              <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
+              <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
+              <el-table-column prop="unit" label="单位" width="70" align="center" />
+              <el-table-column prop="originalValue" label="原值(元)" width="100" align="right" header-align="center" />
+              <el-table-column prop="serialNo" label="序列号(SN)" min-width="110" show-overflow-tooltip />
+              <el-table-column prop="deviceType" label="设备类型" min-width="100" show-overflow-tooltip />
+              <el-table-column prop="installLocation" label="安装位置" min-width="110" show-overflow-tooltip />
+              <el-table-column prop="areaName" label="所在区域" min-width="110" show-overflow-tooltip />
+              <el-table-column prop="capabilityParams" label="设备能力参数" min-width="130" show-overflow-tooltip />
+              <el-table-column prop="enabledDate" label="启用日期" width="110" align="center" />
+              <el-table-column prop="deviceStatus" label="设备状态" width="90" align="center" />
+              <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="vendorName" label="供应商" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="brandName" label="品牌" min-width="100" show-overflow-tooltip />
+              <el-table-column prop="countryName" label="国别" width="90" show-overflow-tooltip />
+              <el-table-column prop="deviceRegNo" label="医疗器械注册证号" min-width="140" show-overflow-tooltip />
+              <el-table-column prop="productionDate" label="生产日期" width="110" align="center" />
+              <el-table-column prop="operatorName" label="设备操作责任人" min-width="120" show-overflow-tooltip />
+              <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <el-button type="primary" link size="small" @click="openDeviceEdit(row)">修改</el-button>
+                  <el-button type="danger" link size="small" @click="deleteDeviceRow(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="devicePage"
+              v-model:page-size="devicePageSize"
+              :total="deviceTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadDevicePage"
+              @size-change="onDevicePageSizeChange"
+            />
+          </div>
         </div>
-        <el-drawer
+        <el-dialog
           v-model="deviceDrawerVisible"
-          direction="rtl"
-          size="780px"
-          :modal="true"
-          :show-close="false"
-          :append-to="devicePanelRef || 'body'"
-          :lock-scroll="false"
-          :close-on-click-modal="false"
-          modal-class="org-drawer-modal"
           destroy-on-close
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="devicePanelRef || 'body'"
+          :close-on-click-modal="false"
+          modal-class="tpl-dialog-modal"
+          class="tpl-item-dialog device-item-dialog"
           @closed="resetDeviceForm"
         >
           <template #header>
-            <div class="org-drawer-header">
-              <span class="org-drawer-title">{{ deviceDialogMode === 'edit' ? '修改设备信息' : '新增设备信息' }}</span>
-              <el-button type="danger" size="small" @click="deviceDrawerVisible = false">关闭</el-button>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">{{ deviceDialogMode === 'edit' ? '修改设备信息' : '新增设备信息' }}</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="deviceDrawerVisible = false">关闭</button>
             </div>
           </template>
-          <el-tabs v-model="deviceFormTab" class="staff-form-tabs">
+          <div class="add-dialog-main device-dialog-main">
+          <el-tabs v-model="deviceFormTab" class="staff-form-tabs device-dialog-tabs">
             <el-tab-pane label="基础信息" name="basic" />
             <el-tab-pane label="设备卡片" name="card" />
             <el-tab-pane label="设备图片" name="images" />
@@ -2281,204 +2322,181 @@
             <el-tab-pane label="维保信息" name="maintain" />
             <el-tab-pane label="资质证件" name="cert" />
           </el-tabs>
-          <el-form ref="deviceFormRef" class="staff-form-grid" :model="deviceForm" :rules="deviceRules" label-width="120px">
-            <el-row v-show="deviceFormTab === 'basic'" :gutter="12">
-              <el-col v-if="isPlatformAdmin" :span="24">
-                <el-form-item label="组织机构" prop="orgId">
-                  <el-select
-                    v-model="deviceForm.orgId"
-                    filterable
-                    placeholder="请选择组织机构"
-                    style="width: 100%"
-                    @change="onDeviceOrgChange"
-                  >
-                    <el-option v-for="o in orgOptions" :key="o.id" :label="`${o.campusCode}|${o.campusName}`" :value="o.id" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="设备编码" prop="deviceCode">
-                  <el-input
-                    v-model="deviceForm.deviceCode"
-                    maxlength="64"
-                    :disabled="deviceDialogMode === 'edit'"
-                    :placeholder="deviceDialogMode === 'edit' ? '' : '留空自动生成 D000001'"
+          <el-form ref="deviceFormRef" class="staff-form-grid device-dialog-form" :model="deviceForm" :rules="deviceRules" label-width="108px">
+            <div v-show="deviceFormTab === 'basic'" class="device-form-grid">
+              <el-form-item label="设备编码" prop="deviceCode">
+                <el-input
+                  v-model="deviceForm.deviceCode"
+                  maxlength="64"
+                  :disabled="deviceDialogMode === 'edit'"
+                  :placeholder="deviceDialogMode === 'edit' ? '' : '留空自动生成 D000001'"
+                />
+              </el-form-item>
+              <el-form-item label="设备名称" prop="deviceName">
+                <el-input v-model="deviceForm.deviceName" maxlength="200" placeholder="请输入设备名称" />
+              </el-form-item>
+              <el-form-item label="规格" prop="spec">
+                <el-input v-model="deviceForm.spec" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="型号" prop="model">
+                <el-input v-model="deviceForm.model" maxlength="64" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="单位" prop="unit">
+                <el-select
+                  v-model="deviceForm.unit"
+                  filterable
+                  clearable
+                  placeholder="请选择单位"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="u in deviceUnitOptions"
+                    :key="u.id"
+                    :label="u.unitName"
+                    :value="u.unitName"
                   />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="设备名称" prop="deviceName">
-                  <el-input v-model="deviceForm.deviceName" maxlength="200" placeholder="请输入设备名称" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="规格" prop="spec">
-                  <el-input v-model="deviceForm.spec" maxlength="128" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="型号" prop="model">
-                  <el-input v-model="deviceForm.model" maxlength="64" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="单位" prop="unit">
-                  <el-select
-                    v-model="deviceForm.unit"
-                    filterable
-                    clearable
-                    placeholder="请选择单位"
-                    style="width: 100%"
+                </el-select>
+              </el-form-item>
+              <el-form-item label="原值(元)" prop="originalValue">
+                <el-input-number
+                  v-model="deviceForm.originalValue"
+                  :min="0"
+                  :precision="2"
+                  :controls="false"
+                  placeholder="选填"
+                  style="width: 100%"
+                />
+              </el-form-item>
+              <el-form-item label="序列号(SN)" prop="serialNo">
+                <el-input v-model="deviceForm.serialNo" maxlength="64" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="设备类型" prop="deviceType">
+                <el-input v-model="deviceForm.deviceType" maxlength="64" placeholder="如 清洗机 / 灭菌器" />
+              </el-form-item>
+              <el-form-item label="安装位置" prop="installLocation">
+                <el-input v-model="deviceForm.installLocation" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="所在区域" prop="areaName">
+                <el-input v-model="deviceForm.areaName" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="启用日期" prop="enabledDate">
+                <el-date-picker v-model="deviceForm.enabledDate" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%" />
+              </el-form-item>
+              <el-form-item label="设备状态" prop="deviceStatus">
+                <el-select v-model="deviceForm.deviceStatus" placeholder="请选择" style="width: 100%">
+                  <el-option v-for="s in deviceStatusOptions" :key="s" :label="s" :value="s" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="操作责任人" prop="operatorId">
+                <el-select
+                  v-model="deviceForm.operatorId"
+                  filterable
+                  clearable
+                  placeholder="请选择人员"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="s in deviceStaffOptions"
+                    :key="s.id"
+                    :label="s.staffName"
+                    :value="s.id"
                   >
-                    <el-option
-                      v-for="u in deviceUnitOptions"
-                      :key="u.id"
-                      :label="u.unitName"
-                      :value="u.unitName"
-                    />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="原值(元)" prop="originalValue">
-                  <el-input-number
-                    v-model="deviceForm.originalValue"
-                    :min="0"
-                    :precision="2"
-                    :controls="false"
-                    placeholder="选填"
-                    style="width: 100%"
+                    <span>{{ s.staffName }}</span>
+                    <span style="float: right; color: #909399; font-size: 12px">{{ s.staffNo }}</span>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="生产厂家" prop="manufacturerId">
+                <el-select
+                  v-model="deviceForm.manufacturerId"
+                  filterable
+                  clearable
+                  placeholder="请选择生产厂家"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="m in deviceMfrOptions"
+                    :key="m.id"
+                    :label="m.mfrName"
+                    :value="m.id"
                   />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="序列号(SN)" prop="serialNo">
-                  <el-input v-model="deviceForm.serialNo" maxlength="64" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="设备类型" prop="deviceType">
-                  <el-input v-model="deviceForm.deviceType" maxlength="64" placeholder="如 清洗机 / 灭菌器" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="安装位置" prop="installLocation">
-                  <el-input v-model="deviceForm.installLocation" maxlength="128" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="所在区域" prop="areaName">
-                  <el-input v-model="deviceForm.areaName" maxlength="128" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="启用日期" prop="enabledDate">
-                  <el-date-picker v-model="deviceForm.enabledDate" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="设备状态" prop="deviceStatus">
-                  <el-select v-model="deviceForm.deviceStatus" placeholder="请选择" style="width: 100%">
-                    <el-option label="空闲" value="空闲" />
-                    <el-option label="使用中" value="使用中" />
-                    <el-option label="停用" value="停用" />
-                    <el-option label="维修" value="维修" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="操作责任人" prop="operatorId">
-                  <el-select
-                    v-model="deviceForm.operatorId"
-                    filterable
-                    clearable
-                    placeholder="请选择人员"
-                    style="width: 100%"
-                  >
-                    <el-option
-                      v-for="s in deviceStaffOptions"
-                      :key="s.id"
-                      :label="s.staffName"
-                      :value="s.id"
-                    >
-                      <span>{{ s.staffName }}</span>
-                      <span style="float: right; color: #909399; font-size: 12px">{{ s.staffNo }}</span>
-                    </el-option>
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="生产厂家" prop="manufacturerId">
-                  <el-select
-                    v-model="deviceForm.manufacturerId"
-                    filterable
-                    clearable
-                    placeholder="请选择生产厂家"
-                    style="width: 100%"
-                  >
-                    <el-option
-                      v-for="m in deviceMfrOptions"
-                      :key="m.id"
-                      :label="m.mfrName"
-                      :value="m.id"
-                    />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="供应商" prop="vendorId">
-                  <el-select
-                    v-model="deviceForm.vendorId"
-                    filterable
-                    clearable
-                    placeholder="请选择供应商"
-                    style="width: 100%"
-                  >
-                    <el-option
-                      v-for="v in deviceVendorOptions"
-                      :key="v.id"
-                      :label="v.vendorName"
-                      :value="v.id"
-                    />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="品牌" prop="brandName">
-                  <el-input v-model="deviceForm.brandName" maxlength="128" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="国别" prop="countryName">
-                  <el-input v-model="deviceForm.countryName" maxlength="64" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="医疗器械注册证号" prop="deviceRegNo" label-width="140px">
-                  <el-input v-model="deviceForm.deviceRegNo" maxlength="128" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="生产日期" prop="productionDate">
-                  <el-date-picker v-model="deviceForm.productionDate" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="启用" prop="isActive">
-                  <el-switch v-model="deviceForm.isActive" :active-value="1" :inactive-value="0" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="24">
-                <el-form-item label="设备能力参数" prop="capabilityParams">
-                  <el-input v-model="deviceForm.capabilityParams" type="textarea" :rows="2" maxlength="500" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="24">
-                <el-form-item label="备注" prop="remark">
-                  <el-input v-model="deviceForm.remark" type="textarea" :rows="2" maxlength="500" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-            </el-row>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="供应商" prop="vendorId">
+                <el-select
+                  v-model="deviceForm.vendorId"
+                  filterable
+                  clearable
+                  placeholder="请选择供应商"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="v in deviceVendorOptions"
+                    :key="v.id"
+                    :label="v.vendorName"
+                    :value="v.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="品牌" prop="brandName">
+                <el-input v-model="deviceForm.brandName" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="国别" prop="countryName">
+                <el-input v-model="deviceForm.countryName" maxlength="64" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="生产日期" prop="productionDate">
+                <el-date-picker v-model="deviceForm.productionDate" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%" />
+              </el-form-item>
+              <el-form-item label="启用" prop="isActive">
+                <el-switch v-model="deviceForm.isActive" :active-value="1" :inactive-value="0" />
+              </el-form-item>
+              <el-form-item label="使用科室" prop="useDeptId">
+                <el-select v-model="deviceForm.useDeptId" filterable clearable placeholder="请选择科室" style="width: 100%">
+                  <el-option v-for="d in deviceDeptOptions" :key="d.id" :label="d.deptName" :value="d.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="管理科室" prop="manageDeptId">
+                <el-select v-model="deviceForm.manageDeptId" filterable clearable placeholder="请选择科室" style="width: 100%">
+                  <el-option v-for="d in deviceDeptOptions" :key="d.id" :label="d.deptName" :value="d.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="院区" prop="campusId">
+                <el-select v-model="deviceForm.campusId" filterable clearable placeholder="请选择院区" style="width: 100%">
+                  <el-option v-for="a in deviceCampusOptions" :key="a.id" :label="a.areaName" :value="a.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="区域" prop="regionName">
+                <el-input v-model="deviceForm.regionName" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="设备管理员" prop="deviceAdminId">
+                <el-select v-model="deviceForm.deviceAdminId" filterable clearable placeholder="请选择人员" style="width: 100%">
+                  <el-option v-for="s in deviceStaffOptions" :key="s.id" :label="s.staffName" :value="s.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="日常负责人" prop="dailyOwnerId">
+                <el-select v-model="deviceForm.dailyOwnerId" filterable clearable placeholder="请选择人员" style="width: 100%">
+                  <el-option v-for="s in deviceStaffOptions" :key="s.id" :label="s.staffName" :value="s.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="注册证号" prop="deviceRegNo">
+                <el-input v-model="deviceForm.deviceRegNo" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="合格证编号" prop="qualifiedCertNo">
+                <el-input v-model="deviceForm.qualifiedCertNo" maxlength="128" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="创建人" prop="createdByName">
+                <el-input v-model="deviceForm.createdByName" disabled />
+              </el-form-item>
+              <el-form-item label="创建日期" prop="createdAt">
+                <el-input :model-value="formatDeviceCreatedAt(deviceForm.createdAt)" disabled />
+              </el-form-item>
+              <el-form-item class="device-form-span-2" label="设备能力参数" prop="capabilityParams">
+                <el-input v-model="deviceForm.capabilityParams" type="textarea" :rows="2" maxlength="500" placeholder="选填" />
+              </el-form-item>
+              <el-form-item class="device-form-span-3" label="备注" prop="remark">
+                <el-input v-model="deviceForm.remark" type="textarea" :rows="2" maxlength="500" placeholder="选填" />
+              </el-form-item>
+            </div>
             <div v-show="deviceFormTab === 'card'" class="device-asset-card-wrap">
               <div class="device-ext-toolbar">
                 <el-button type="primary" plain :icon="Printer" @click="printDeviceAssetCard">打印</el-button>
@@ -2606,64 +2624,51 @@
                 </el-table-column>
               </el-table>
             </div>
-            <el-row v-show="deviceFormTab === 'maintain'" :gutter="12">
-              <el-col :span="12">
-                <el-form-item label="维保周期" prop="maintainCycle">
-                  <el-input v-model="deviceForm.maintainCycle" maxlength="64" placeholder="如 30天 / 每季度" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="维保到期预警" prop="maintainExpireWarn">
-                  <el-input v-model="deviceForm.maintainExpireWarn" maxlength="64" placeholder="如 提前7天" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="上次维保时间" prop="lastMaintainAt">
-                  <el-date-picker v-model="deviceForm.lastMaintainAt" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="24">
-                <el-form-item label="维保计划" prop="maintainPlan">
-                  <el-input v-model="deviceForm.maintainPlan" type="textarea" :rows="3" maxlength="500" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row v-show="deviceFormTab === 'cert'" :gutter="12">
-              <el-col :span="12">
-                <el-form-item label="检定证书编号" prop="inspectCertNo">
-                  <el-input v-model="deviceForm.inspectCertNo" maxlength="64" placeholder="选填" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="检定有效期" prop="inspectValidUntil">
-                  <el-date-picker v-model="deviceForm.inspectValidUntil" type="date" value-format="YYYY-MM-DD" placeholder="计量强检设备" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="24">
-                <el-form-item label="证书附件" prop="certAttachment">
-                  <div class="device-cert-upload">
-                    <el-upload
-                      :auto-upload="false"
-                      :show-file-list="false"
-                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                      :on-change="onDeviceCertFileChange"
-                    >
-                      <el-button type="primary" plain>选择附件</el-button>
-                    </el-upload>
-                    <span v-if="deviceForm.certAttachment" class="device-cert-name">{{ deviceForm.certAttachment }}</span>
-                    <el-button v-if="deviceForm.certAttachment" link type="danger" @click="clearDeviceCert">清除</el-button>
-                  </div>
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <div v-show="deviceFormTab === 'maintain'" class="device-form-grid">
+              <el-form-item label="维保周期" prop="maintainCycle">
+                <el-input v-model="deviceForm.maintainCycle" maxlength="64" placeholder="如 30天 / 每季度" />
+              </el-form-item>
+              <el-form-item label="维保到期预警" prop="maintainExpireWarn">
+                <el-input v-model="deviceForm.maintainExpireWarn" maxlength="64" placeholder="如 提前7天" />
+              </el-form-item>
+              <el-form-item label="上次维保时间" prop="lastMaintainAt">
+                <el-date-picker v-model="deviceForm.lastMaintainAt" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width: 100%" />
+              </el-form-item>
+              <el-form-item class="device-form-span-2" label="维保计划" prop="maintainPlan">
+                <el-input v-model="deviceForm.maintainPlan" type="textarea" :rows="3" maxlength="500" placeholder="选填" />
+              </el-form-item>
+            </div>
+            <div v-show="deviceFormTab === 'cert'" class="device-form-grid">
+              <el-form-item label="检定证书编号" prop="inspectCertNo">
+                <el-input v-model="deviceForm.inspectCertNo" maxlength="64" placeholder="选填" />
+              </el-form-item>
+              <el-form-item label="检定有效期" prop="inspectValidUntil">
+                <el-date-picker v-model="deviceForm.inspectValidUntil" type="date" value-format="YYYY-MM-DD" placeholder="计量强检设备" style="width: 100%" />
+              </el-form-item>
+              <el-form-item class="device-form-span-2" label="证书附件" prop="certAttachment">
+                <div class="device-cert-upload">
+                  <el-upload
+                    :auto-upload="false"
+                    :show-file-list="false"
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                    :on-change="onDeviceCertFileChange"
+                  >
+                    <el-button type="primary" plain>选择附件</el-button>
+                  </el-upload>
+                  <span v-if="deviceForm.certAttachment" class="device-cert-name">{{ deviceForm.certAttachment }}</span>
+                  <el-button v-if="deviceForm.certAttachment" link type="danger" @click="clearDeviceCert">清除</el-button>
+                </div>
+              </el-form-item>
+            </div>
           </el-form>
+          </div>
           <template #footer>
-            <div class="drawer-footer">
+            <div class="add-dialog-ft">
               <el-button @click="deviceDrawerVisible = false">取消</el-button>
               <el-button type="primary" :loading="deviceSaving" @click="submitDeviceForm">确定</el-button>
             </div>
           </template>
-        </el-drawer>
+        </el-dialog>
       </div>
     </template>
 
@@ -2869,13 +2874,52 @@
         </div>
       </template>
     </el-dialog>
+    <el-dialog
+      v-model="instrumentPreviewVisible"
+      :title="instrumentPreviewTitle"
+      width="720px"
+      class="org-auth-dialog instrument-preview-dialog"
+      append-to-body
+      destroy-on-close
+    >
+      <div v-if="instrumentPreviewImages.length" class="instrument-preview-stage">
+        <button
+          v-if="instrumentPreviewImages.length > 1"
+          type="button"
+          class="instrument-preview-nav instrument-preview-nav--prev"
+          title="上一张"
+          @click="shiftInstrumentPreview(-1)"
+        >‹</button>
+        <el-image
+          :src="instrumentPreviewImages[instrumentPreviewIndex]?.dataUrl"
+          fit="contain"
+          class="instrument-preview-img"
+        />
+        <button
+          v-if="instrumentPreviewImages.length > 1"
+          type="button"
+          class="instrument-preview-nav instrument-preview-nav--next"
+          title="下一张"
+          @click="shiftInstrumentPreview(1)"
+        >›</button>
+        <div v-if="instrumentPreviewImages.length > 1" class="instrument-preview-count">
+          {{ instrumentPreviewIndex + 1 }} / {{ instrumentPreviewImages.length }}
+        </div>
+      </div>
+      <el-empty v-else description="暂无图片" />
+      <template #footer>
+        <div class="auth-footer">
+          <el-button @click="instrumentPreviewVisible = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Refresh, Select, Close, Rank, Document, Setting, Folder, Upload, Download, Printer } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Select, Close, Rank, Document, Setting, Folder, Upload, Download, Printer, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
 import JsBarcode from 'jsbarcode'
 import http from '../api'
@@ -3071,6 +3115,9 @@ const JOB_POST_STORAGE = 'cssd_job_posts'
 /** 供应商类型：取自系统配置「岗位维护」后的「供应商类型维护」 */
 const VENDOR_TYPE_CATEGORY = 'vendor-type'
 const VENDOR_TYPE_STORAGE = 'cssd_vendor_types'
+/** 设备状态：取自系统配置「设备状态」 */
+const DEVICE_STATUS_CATEGORY = 'device-status'
+const DEVICE_STATUS_STORAGE = 'cssd_device_statuses'
 const jobPostSeed = [
   { code: 'admin', name: '管理员', value1: '', value2: '' },
   { code: 'nurse_lead', name: '护士长', value1: '', value2: '' },
@@ -3087,8 +3134,16 @@ const vendorTypeSeed = [
   { code: 'cssd_consumable', name: 'CSSD 耗材供应商', value1: '', value2: '' },
   { code: 'device_maintain', name: '设备维保服务商', value1: '', value2: '' }
 ]
+const deviceStatusSeed = [
+  { code: 'in_use', name: '在用', value1: '', value2: '' },
+  { code: 'standby', name: '备用', value1: '', value2: '' },
+  { code: 'repairing', name: '维修中', value1: '', value2: '' },
+  { code: 'disabled', name: '停用', value1: '', value2: '' },
+  { code: 'scrapped', name: '报废', value1: '', value2: '' }
+]
 const jobPostOptions = ref([])
 const vendorTypeOptions = ref([])
+const deviceStatusRows = ref([])
 function readJobPosts() {
   try {
     const raw = localStorage.getItem(orgScopedStorageKey(JOB_POST_STORAGE))
@@ -3135,6 +3190,32 @@ function writeVendorTypes(rows) {
 }
 function refreshVendorTypeOptions() {
   vendorTypeOptions.value = readVendorTypes().map((r) => ({ value: r.code, label: r.name }))
+}
+function readDeviceStatuses() {
+  try {
+    const raw = localStorage.getItem(orgScopedStorageKey(DEVICE_STATUS_STORAGE))
+    if (raw) {
+      const list = JSON.parse(raw)
+      if (Array.isArray(list) && list.length) return list
+    }
+  } catch { /* ignore */ }
+  return deviceStatusSeed.map((r, i) => ({
+    id: `dstat_${r.code}_${i}`,
+    code: r.code,
+    name: r.name,
+    value1: r.value1,
+    value2: r.value2
+  }))
+}
+function writeDeviceStatuses(rows) {
+  localStorage.setItem(orgScopedStorageKey(DEVICE_STATUS_STORAGE), JSON.stringify(rows))
+  deviceStatusRows.value = rows
+}
+function refreshDeviceStatusOptions() {
+  deviceStatusRows.value = readDeviceStatuses()
+}
+function defaultDeviceStatus() {
+  return deviceStatusRows.value[0]?.name || readDeviceStatuses()[0]?.name || '在用'
 }
 function roleLabel(role) {
   const hit = jobPostOptions.value.find((p) => p.code === role)
@@ -3214,6 +3295,13 @@ const authMenuTreeFull = [
       { id: 'dept-instrument-track', label: '器械追踪' }
     ]
   },
+  {
+    id: 'device-mgmt',
+    label: '设备管理',
+    children: [
+      { id: 'md-devices', label: '设备台账' }
+    ]
+  },
   { id: 'adverse', label: '不良事件处理' },
   { id: 'cost', label: '成本核算管理' },
   { id: 'report', label: '报表统计管理' },
@@ -3233,7 +3321,6 @@ const authMenuTreeFull = [
       { id: 'md-manufacturers', label: '生产厂家维护' },
       { id: 'md-instruments', label: '器械基础档案' },
       { id: 'md-templates', label: '器械包档案' },
-      { id: 'md-devices', label: '设备维护' },
       { id: 'md-units', label: '单位维护' },
       { id: 'md-sys-config', label: '系统配置' }
     ]
@@ -4364,37 +4451,45 @@ const sysConfigRules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }]
 }
 const isDictLikeSysCategory = computed(() =>
-  sysCategoryId.value === JOB_POST_CATEGORY || sysCategoryId.value === VENDOR_TYPE_CATEGORY
+  sysCategoryId.value === JOB_POST_CATEGORY
+  || sysCategoryId.value === VENDOR_TYPE_CATEGORY
+  || sysCategoryId.value === DEVICE_STATUS_CATEGORY
 )
 const sysConfigDialogTitle = computed(() => {
   const cat = sysCategoryId.value
   if (sysConfigDialogMode.value === 'edit') {
     if (cat === JOB_POST_CATEGORY) return '修改岗位'
     if (cat === VENDOR_TYPE_CATEGORY) return '修改供应商类型'
+    if (cat === DEVICE_STATUS_CATEGORY) return '修改设备状态'
     return '修改系统参数'
   }
   if (cat === JOB_POST_CATEGORY) return '新增岗位'
   if (cat === VENDOR_TYPE_CATEGORY) return '新增供应商类型'
+  if (cat === DEVICE_STATUS_CATEGORY) return '新增设备状态'
   return '新增系统参数'
 })
 const sysConfigCodeLabel = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '岗位编码'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '类型编码'
+  if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '状态编码'
   return '编号'
 })
 const sysConfigNameLabel = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '岗位名称'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '类型名称'
+  if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '状态名称'
   return '名称'
 })
 const sysConfigCodePlaceholder = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '如 admin'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '如 implant'
+  if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '如 in_use'
   return '参数编号'
 })
 const sysConfigNamePlaceholder = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '如 管理员'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '如 植入物供应商'
+  if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '如 在用'
   return '参数名称'
 })
 const sysConfigTree = [
@@ -4405,6 +4500,7 @@ const sysConfigTree = [
       { id: 'basic', label: '基础参数|01' },
       { id: JOB_POST_CATEGORY, label: '岗位维护' },
       { id: VENDOR_TYPE_CATEGORY, label: '供应商类型维护' },
+      { id: DEVICE_STATUS_CATEGORY, label: '设备状态' },
       { id: 'expire', label: '效期提醒|05' },
       { id: 'recycle', label: '回收参数|10' },
       { id: 'wash', label: '清洗参数|15' },
@@ -4441,6 +4537,7 @@ function sysConfigStorageKey(campusId, categoryId) {
 function readSysConfigStore(campusId, categoryId) {
   if (categoryId === JOB_POST_CATEGORY) return readJobPosts()
   if (categoryId === VENDOR_TYPE_CATEGORY) return readVendorTypes()
+  if (categoryId === DEVICE_STATUS_CATEGORY) return readDeviceStatuses()
   try {
     const raw = localStorage.getItem(sysConfigStorageKey(campusId, categoryId))
     if (raw) {
@@ -4466,11 +4563,16 @@ function writeSysConfigStore(campusId, categoryId, rows) {
     writeVendorTypes(rows)
     return
   }
+  if (categoryId === DEVICE_STATUS_CATEGORY) {
+    writeDeviceStatuses(rows)
+    return
+  }
   localStorage.setItem(sysConfigStorageKey(campusId, categoryId), JSON.stringify(rows))
 }
 async function loadSysConfigPage() {
   refreshJobPostOptions()
   refreshVendorTypeOptions()
+  refreshDeviceStatusOptions()
   try {
     const res = await http.get('/md/campuses', { params: { size: 200 } })
     sysCampusOptions.value = res.data.records || []
@@ -4596,6 +4698,9 @@ async function initSysConfigCategory() {
   } else if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) {
     localStorage.removeItem(orgScopedStorageKey(VENDOR_TYPE_STORAGE))
     refreshVendorTypeOptions()
+  } else if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) {
+    localStorage.removeItem(orgScopedStorageKey(DEVICE_STATUS_STORAGE))
+    refreshDeviceStatusOptions()
   } else {
     localStorage.removeItem(sysConfigStorageKey(sysCampusId.value, sysCategoryId.value))
   }
@@ -5390,8 +5495,11 @@ const tplForm = reactive({
   needRecycle: 1,
   isImplant: 0,
   isActive: 1,
-  remark: ''
+  remark: '',
+  imageUrl: ''
 })
+const tplPackImageVisible = ref(false)
+const tplPackImageList = ref([])
 const tplRules = {
   templateName: [{ required: true, message: '请输入包名称', trigger: 'blur' }],
   ownerDeptId: [{ required: true, message: '请选择科室', trigger: 'change' }],
@@ -5430,6 +5538,7 @@ function mapTplDraftItem(row) {
     costPrice: row?.costPrice ?? row?.unitPrice ?? null,
     manufacturerName: row?.manufacturerName || '',
     barcode: row?.barcode || '',
+    instrumentImages: row?.instrumentImages || '',
     qty: row?.qty ?? 1,
     lineNo: row?.lineNo ?? 0
   }
@@ -5437,7 +5546,7 @@ function mapTplDraftItem(row) {
 async function enrichTplDraftItemsFromInstruments(items) {
   const list = (items || []).map(mapTplDraftItem)
   const needIds = [...new Set(list
-    .filter((x) => x.instrumentId && (!x.unitName || x.unitPrice == null || !x.manufacturerName || !x.barcode))
+    .filter((x) => x.instrumentId && (!x.unitName || x.unitPrice == null || !x.manufacturerName || !x.barcode || !x.instrumentImages))
     .map((x) => x.instrumentId))]
   if (!needIds.length) return list
   try {
@@ -5457,6 +5566,7 @@ async function enrichTplDraftItemsFromInstruments(items) {
         costPrice: item.costPrice ?? item.unitPrice ?? inst.costPrice ?? null,
         manufacturerName: item.manufacturerName || inst.manufacturerName || '',
         barcode: item.barcode || inst.barcode || '',
+        instrumentImages: item.instrumentImages || inst.instrumentImages || '',
         spec: item.spec || inst.spec || '',
         model: item.model || inst.model || ''
       }
@@ -5582,6 +5692,7 @@ function confirmTplPick() {
       costPrice: row.costPrice,
       manufacturerName: row.manufacturerName,
       barcode: row.barcode,
+      instrumentImages: row.instrumentImages,
       qty: 1,
       lineNo: tplDraftItems.value.length + 1
     }))
@@ -5652,13 +5763,38 @@ function fillTplForm(row) {
   tplForm.isImplant = row?.isImplant ?? 0
   tplForm.isActive = row?.isActive ?? 1
   tplForm.remark = row?.remark || ''
+  tplForm.imageUrl = row?.imageUrl || ''
+  tplPackImageList.value = parseInstrumentJsonList(row?.imageUrl).map((x) => ({
+    name: x?.name || 'image',
+    dataUrl: x?.dataUrl || ''
+  })).filter((x) => x.dataUrl)
 }
 function resetTplForm() {
   fillTplForm(null)
   tplFormTab.value = 'basic'
   tplDraftItems.value = []
   tplDraftSelected.value = []
+  tplPackImageVisible.value = false
   tplFormRef.value?.clearValidate?.()
+}
+function openTplPackImages() {
+  tplPackImageVisible.value = true
+}
+function onTplPackImageChange(file) {
+  const raw = file?.raw
+  if (!raw) return
+  if (raw.size > 3 * 1024 * 1024) {
+    ElMessage.warning('单张图片请控制在 3MB 以内')
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    tplPackImageList.value.push({ name: raw.name, dataUrl: String(reader.result || '') })
+  }
+  reader.readAsDataURL(raw)
+}
+function removeTplPackImage(idx) {
+  tplPackImageList.value.splice(idx, 1)
 }
 function onTplNameInput() {
   clearTimeout(tplNameInitialsTimer)
@@ -5715,7 +5851,8 @@ async function submitTplForm() {
         needRecycle: tplForm.needRecycle,
         isImplant: tplForm.isImplant,
         isActive: tplForm.isActive,
-        remark: tplForm.remark?.trim() || null
+        remark: tplForm.remark?.trim() || null,
+        imageUrl: JSON.stringify(tplPackImageList.value.filter((x) => x?.dataUrl))
       }
       if (tplDialogMode.value === 'edit') payload.id = tplForm.id
       const saved = await http.post('/md/templates', payload)
@@ -5908,11 +6045,28 @@ const instrumentRules = {
 const instrumentPreviewVisible = ref(false)
 const instrumentPreviewTitle = ref('产品图片预览')
 const instrumentPreviewImages = ref([])
+const instrumentPreviewIndex = ref(0)
 function instrumentIndex(i) {
   return (instrumentPage.value - 1) * instrumentPageSize.value + i + 1
 }
-function previewInstrumentImages(row) {
-  const list = parseInstrumentJsonList(row?.instrumentImages)
+async function previewInstrumentImages(row) {
+  let raw = row?.instrumentImages
+  if (!raw && row?.instrumentId) {
+    try {
+      const scope = await resolveStaffOrgScope()
+      const params = { page: 1, size: 500 }
+      const oid = listOrgId(scope) || tplForm.orgId || undefined
+      if (oid) params.orgId = oid
+      const res = await http.get('/md/instruments', { params })
+      const inst = (res?.data?.records || []).find((x) => x.id === row.instrumentId)
+      raw = inst?.instrumentImages || ''
+      if (inst) row.instrumentImages = raw
+    } catch (e) {
+      ElMessage.error(e?.message || '图片加载失败')
+      return
+    }
+  }
+  const list = parseInstrumentJsonList(raw)
     .map((x) => ({ name: x?.name || 'image', dataUrl: x?.dataUrl || '' }))
     .filter((x) => x.dataUrl)
   if (!list.length) {
@@ -5921,6 +6075,25 @@ function previewInstrumentImages(row) {
   }
   instrumentPreviewTitle.value = `产品图片预览 — ${row?.instrumentCode || ''} ${row?.instrumentName || ''}`.trim()
   instrumentPreviewImages.value = list
+  instrumentPreviewIndex.value = 0
+  instrumentPreviewVisible.value = true
+}
+function shiftInstrumentPreview(step) {
+  const total = instrumentPreviewImages.value.length
+  if (total <= 1) return
+  instrumentPreviewIndex.value = (instrumentPreviewIndex.value + step + total) % total
+}
+function previewTplPackImages(row) {
+  const list = parseInstrumentJsonList(row?.imageUrl)
+    .map((x) => ({ name: x?.name || 'image', dataUrl: x?.dataUrl || '' }))
+    .filter((x) => x.dataUrl)
+  if (!list.length) {
+    ElMessage.warning('该包暂无图片')
+    return
+  }
+  instrumentPreviewTitle.value = `包图片预览 — ${row?.templateCode || ''} ${row?.templateName || ''}`.trim()
+  instrumentPreviewImages.value = list
+  instrumentPreviewIndex.value = 0
   instrumentPreviewVisible.value = true
 }
 function searchInstrumentPage() {
@@ -7088,7 +7261,7 @@ async function deleteMfrRow(row) {
   await loadMfrPage()
 }
 
-/** 设备维护 */
+/** 设备台账 */
 const deviceLoading = ref(false)
 const deviceRows = ref([])
 const deviceSelected = ref([])
@@ -7107,6 +7280,8 @@ const deviceMfrOptions = ref([])
 const deviceVendorOptions = ref([])
 const deviceUnitOptions = ref([])
 const deviceStaffOptions = ref([])
+const deviceDeptOptions = ref([])
+const deviceCampusOptions = ref([])
 const deviceForm = reactive({
   id: '',
   orgId: '',
@@ -7121,7 +7296,7 @@ const deviceForm = reactive({
   areaName: '',
   capabilityParams: '',
   enabledDate: '',
-  deviceStatus: '空闲',
+  deviceStatus: '在用',
   operatorId: '',
   operatorName: '',
   manufacturerId: '',
@@ -7129,6 +7304,15 @@ const deviceForm = reactive({
   brandName: '',
   countryName: '',
   deviceRegNo: '',
+  useDeptId: '',
+  manageDeptId: '',
+  campusId: '',
+  regionName: '',
+  deviceAdminId: '',
+  dailyOwnerId: '',
+  qualifiedCertNo: '',
+  createdByName: '',
+  createdAt: '',
   productionDate: '',
   originalValue: null,
   purchaseDate: '',
@@ -7150,6 +7334,14 @@ const deviceRules = {
   orgId: [{ required: true, message: '请选择组织机构', trigger: 'change' }],
   deviceName: [{ required: true, message: '请输入设备名称', trigger: 'blur' }]
 }
+const deviceStatusOptions = computed(() => {
+  const names = (deviceStatusRows.value.length ? deviceStatusRows.value : readDeviceStatuses())
+    .map((r) => r.name)
+    .filter(Boolean)
+  const cur = deviceForm.deviceStatus
+  if (cur && !names.includes(cur)) return [cur, ...names]
+  return names
+})
 const deviceAssetCardRef = ref(null)
 const deviceAssetCardTitle = computed(() => {
   const org = orgOptions.value.find((o) => o.id === deviceForm.orgId)
@@ -7214,6 +7406,10 @@ function searchDevicePage() {
   devicePage.value = 1
   loadDevicePage()
 }
+function resetDeviceQuery() {
+  deviceKeyword.value = ''
+  searchDevicePage()
+}
 function onDevicePageSizeChange() {
   devicePage.value = 1
   loadDevicePage()
@@ -7226,6 +7422,7 @@ function deviceRowClassName({ row }) {
   return deviceSelected.value.some((r) => r.id === row.id) ? 'org-row-selected' : ''
 }
 async function loadDevicePage() {
+  refreshDeviceStatusOptions()
   deviceLoading.value = true
   try {
     const scope = await resolveStaffOrgScope()
@@ -7259,7 +7456,7 @@ function fillDeviceForm(row) {
   deviceForm.areaName = row?.areaName || ''
   deviceForm.capabilityParams = row?.capabilityParams || ''
   deviceForm.enabledDate = row?.enabledDate || ''
-  deviceForm.deviceStatus = row?.deviceStatus || '空闲'
+  deviceForm.deviceStatus = row?.deviceStatus || defaultDeviceStatus()
   deviceForm.operatorId = row?.operatorId || ''
   deviceForm.operatorName = row?.operatorName || ''
   deviceForm.manufacturerId = row?.manufacturerId || ''
@@ -7267,6 +7464,15 @@ function fillDeviceForm(row) {
   deviceForm.brandName = row?.brandName || ''
   deviceForm.countryName = row?.countryName || ''
   deviceForm.deviceRegNo = row?.deviceRegNo || ''
+  deviceForm.useDeptId = row?.useDeptId || ''
+  deviceForm.manageDeptId = row?.manageDeptId || ''
+  deviceForm.campusId = row?.campusId || ''
+  deviceForm.regionName = row?.regionName || ''
+  deviceForm.deviceAdminId = row?.deviceAdminId || ''
+  deviceForm.dailyOwnerId = row?.dailyOwnerId || ''
+  deviceForm.qualifiedCertNo = row?.qualifiedCertNo || ''
+  deviceForm.createdByName = row?.createdByName || ''
+  deviceForm.createdAt = row?.createdAt || ''
   deviceForm.productionDate = row?.productionDate || ''
   deviceForm.originalValue = row?.originalValue != null && row?.originalValue !== '' ? Number(row.originalValue) : null
   deviceForm.purchaseDate = row?.purchaseDate || ''
@@ -7304,7 +7510,21 @@ function resetDeviceForm() {
   deviceVendorOptions.value = []
   deviceUnitOptions.value = []
   deviceStaffOptions.value = []
+  deviceDeptOptions.value = []
+  deviceCampusOptions.value = []
   deviceFormRef.value?.clearValidate?.()
+}
+function currentDeviceStaffName() {
+  try {
+    return JSON.parse(localStorage.getItem('cssd_staff') || '{}')?.staffName || ''
+  } catch {
+    return ''
+  }
+}
+function formatDeviceCreatedAt(v) {
+  if (!v) return ''
+  const s = String(v)
+  return s.length >= 10 ? s.slice(0, 10) : s
 }
 function onDeviceImageChange(file) {
   const raw = file?.raw
@@ -7338,21 +7558,27 @@ async function loadDeviceDictOptions(orgId) {
   const params = { page: 1, size: 500 }
   if (orgId) params.orgId = orgId
   try {
-    const [mfrRes, vendorRes, unitRes, staffRes] = await Promise.all([
+    const [mfrRes, vendorRes, unitRes, staffRes, deptRes, campusRes] = await Promise.all([
       http.get('/md/manufacturers', { params }),
       http.get('/md/vendors', { params }),
       http.get('/md/units', { params }),
-      http.get('/md/staffs', { params })
+      http.get('/md/staffs', { params }),
+      http.get('/md/depts', { params }),
+      http.get('/md/areas', { params })
     ])
     deviceMfrOptions.value = (mfrRes?.data?.records || []).filter((r) => r.isActive !== 0)
     deviceVendorOptions.value = (vendorRes?.data?.records || []).filter((r) => r.isActive !== 0)
     deviceUnitOptions.value = (unitRes?.data?.records || []).filter((r) => r.isActive !== 0)
     deviceStaffOptions.value = (staffRes?.data?.records || []).filter((r) => r.isActive !== 0)
+    deviceDeptOptions.value = (deptRes?.data?.records || []).filter((r) => r.isActive !== 0)
+    deviceCampusOptions.value = (campusRes?.data?.records || []).filter((r) => r.isActive !== 0)
   } catch (e) {
     deviceMfrOptions.value = []
     deviceVendorOptions.value = []
     deviceUnitOptions.value = []
     deviceStaffOptions.value = []
+    deviceDeptOptions.value = []
+    deviceCampusOptions.value = []
     ElMessage.error(e?.message || '设备字典选项加载失败')
   }
 }
@@ -7362,6 +7588,11 @@ async function onDeviceOrgChange(orgId) {
   deviceForm.unit = ''
   deviceForm.operatorId = ''
   deviceForm.operatorName = ''
+  deviceForm.useDeptId = ''
+  deviceForm.manageDeptId = ''
+  deviceForm.campusId = ''
+  deviceForm.deviceAdminId = ''
+  deviceForm.dailyOwnerId = ''
   await loadDeviceDictOptions(orgId)
 }
 function onDeviceCertFileChange(file) {
@@ -7383,6 +7614,7 @@ function clearDeviceCert() {
   deviceForm.certAttachmentData = ''
 }
 async function openDeviceCreate() {
+  refreshDeviceStatusOptions()
   await loadOrgOptions()
   deviceDialogMode.value = 'create'
   resetDeviceForm()
@@ -7390,10 +7622,13 @@ async function openDeviceCreate() {
   const oid = listOrgId(scope)
   if (oid) deviceForm.orgId = oid
   else if (isPlatformAdmin.value) deviceForm.orgId = effectiveOrgId() || orgOptions.value[0]?.id || ''
+  deviceForm.createdByName = currentDeviceStaffName()
+  deviceForm.createdAt = new Date().toISOString().slice(0, 10)
   await loadDeviceDictOptions(deviceForm.orgId)
   deviceDrawerVisible.value = true
 }
 async function openDeviceEdit(row) {
+  refreshDeviceStatusOptions()
   await loadOrgOptions()
   deviceDialogMode.value = 'edit'
   deviceFormTab.value = 'basic'
@@ -7423,13 +7658,20 @@ async function submitDeviceForm() {
         areaName: deviceForm.areaName?.trim() || null,
         capabilityParams: deviceForm.capabilityParams?.trim() || null,
         enabledDate: deviceForm.enabledDate || null,
-        deviceStatus: deviceForm.deviceStatus || '空闲',
+        deviceStatus: deviceForm.deviceStatus || defaultDeviceStatus(),
         operatorId: deviceForm.operatorId || null,
         manufacturerId: deviceForm.manufacturerId || null,
         vendorId: deviceForm.vendorId || null,
         brandName: deviceForm.brandName?.trim() || null,
         countryName: deviceForm.countryName?.trim() || null,
         deviceRegNo: deviceForm.deviceRegNo?.trim() || null,
+        useDeptId: deviceForm.useDeptId || null,
+        manageDeptId: deviceForm.manageDeptId || null,
+        campusId: deviceForm.campusId || null,
+        regionName: deviceForm.regionName?.trim() || null,
+        deviceAdminId: deviceForm.deviceAdminId || null,
+        dailyOwnerId: deviceForm.dailyOwnerId || null,
+        qualifiedCertNo: deviceForm.qualifiedCertNo?.trim() || null,
         productionDate: deviceForm.productionDate || null,
         originalValue: deviceForm.originalValue != null && deviceForm.originalValue !== '' ? deviceForm.originalValue : null,
         purchaseDate: deviceForm.purchaseDate || null,
@@ -7908,6 +8150,92 @@ onMounted(async () => {
   gap: 12px;
   width: 100%;
 }
+.device-item-dialog .device-dialog-main {
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  padding: 3px 8px 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.device-item-dialog .device-dialog-tabs {
+  flex-shrink: 0;
+  margin: 0;
+}
+.device-item-dialog .device-dialog-tabs :deep(.el-tabs__header) {
+  margin-bottom: 6px;
+}
+.device-item-dialog .device-dialog-form {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #9aa3ad transparent;
+}
+.device-item-dialog .device-dialog-form::-webkit-scrollbar {
+  width: 6px;
+  height: 0;
+}
+.device-item-dialog .device-dialog-form::-webkit-scrollbar-thumb {
+  background: #9aa3ad;
+  border-radius: 3px;
+}
+.device-item-dialog .device-dialog-form::-webkit-scrollbar-track {
+  background: transparent;
+}
+.device-item-dialog .device-dialog-form::-webkit-scrollbar:horizontal {
+  display: none;
+  height: 0;
+}
+.device-item-dialog .device-form-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: 10px;
+  row-gap: 0;
+  align-items: start;
+  width: 100%;
+  max-width: 100%;
+}
+.device-item-dialog .device-form-grid > .el-form-item {
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.device-item-dialog .device-form-grid :deep(.el-form-item__label) {
+  white-space: normal;
+  line-height: 1.25;
+  height: auto;
+  align-items: center;
+}
+.device-item-dialog .device-form-span-2 {
+  grid-column: span 2;
+}
+.device-item-dialog .device-form-span-3 {
+  grid-column: span 3;
+}
+.device-item-dialog .device-ext-pane,
+.device-item-dialog .device-asset-card-wrap {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+@media (max-width: 1280px) {
+  .device-item-dialog .device-form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .device-item-dialog .device-form-span-3 {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 960px) {
+  .device-item-dialog .device-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .device-item-dialog .device-form-span-2,
+  .device-item-dialog .device-form-span-3 {
+    grid-column: span 2;
+  }
+}
 .tpl-panel .md-search-box {
   flex-shrink: 0;
   background: #fff;
@@ -7961,6 +8289,57 @@ onMounted(async () => {
   font-weight: 700;
   border-right: 1px solid #adc6ff !important;
   border-bottom: 1px solid #91caff !important;
+}
+.tpl-panel .detail-table :deep(.el-table__header th.el-table__cell .cell) {
+  text-align: center;
+}
+.device-ledger .detail-table :deep(.el-table__header th.el-table__cell .cell) {
+  text-align: left;
+}
+.device-ledger .detail-table :deep(.el-table-column--selection .cell),
+.device-ledger .detail-table :deep(th.el-table__cell.is-center .cell),
+.device-ledger .detail-table :deep(td.el-table__cell.is-center .cell) {
+  text-align: center;
+}
+.device-ledger .detail-table :deep(.el-table__header .cell) {
+  font-weight: 700;
+  color: #1f2a37;
+}
+.device-ledger .md-table-wrap :deep(.el-scrollbar__wrap)::-webkit-scrollbar-track,
+.device-ledger .md-table-wrap :deep(.el-table__body-wrapper)::-webkit-scrollbar-track {
+  background: #e8e8e8;
+  border-radius: 8px;
+}
+.device-ledger .md-table-wrap :deep(.el-scrollbar__wrap)::-webkit-scrollbar-thumb,
+.device-ledger .md-table-wrap :deep(.el-table__body-wrapper)::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: #333;
+}
+.device-ledger .md-table-wrap :deep(.el-scrollbar__wrap)::-webkit-scrollbar-thumb:hover,
+.device-ledger .md-table-wrap :deep(.el-table__body-wrapper)::-webkit-scrollbar-thumb:hover {
+  background: #000;
+}
+.device-ledger .md-table-wrap :deep(.el-scrollbar__bar.is-horizontal) {
+  height: 14px !important;
+  opacity: 1 !important;
+}
+.device-ledger .md-table-wrap :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb) {
+  border-radius: 7px;
+  background: #333;
+}
+.device-ledger .md-table-wrap :deep(.el-scrollbar__bar.is-horizontal:hover .el-scrollbar__thumb),
+.device-ledger .md-table-wrap :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb:hover) {
+  background: #000;
+}
+.tpl-enable-icon {
+  font-size: 18px;
+  vertical-align: middle;
+}
+.tpl-enable-icon.is-yes {
+  color: #16a34a;
+}
+.tpl-enable-icon.is-no {
+  color: #94a3b8;
 }
 .tpl-panel .detail-table :deep(.el-table-column--selection .cell) {
   display: flex;
@@ -8375,6 +8754,10 @@ onMounted(async () => {
   display: block;
   background: #f5f7fa;
 }
+.tpl-pack-image-main {
+  padding: 12px 16px 8px;
+  min-height: 280px;
+}
 .device-image-meta {
   display: flex;
   align-items: center;
@@ -8536,6 +8919,19 @@ onMounted(async () => {
   color: var(--brand);
   font-size: 14px;
 }
+.sys-config-tree .sys-tree-node {
+  font-size: 14px;
+  gap: 8px;
+}
+.sys-config-tree .sys-tree-ico {
+  font-size: 16px;
+}
+.sys-config-tree :deep(.el-tree-node__content) {
+  height: 32px;
+}
+.sys-config-tree :deep(.el-tree-node__expand-icon) {
+  font-size: 14px;
+}
 .sys-config-main {
   flex: 1;
   min-width: 0;
@@ -8655,18 +9051,64 @@ onMounted(async () => {
 .instrument-switch-row > .el-form-item {
   margin-bottom: 12px;
 }
-.instrument-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 12px;
+.instrument-preview-dialog .el-dialog__body {
+  min-height: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.instrument-preview-stage {
+  position: relative;
+  width: 100%;
+  height: 500px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .instrument-preview-img {
-  width: 100%;
-  height: 160px;
+  width: calc(100% - 88px);
+  height: 480px;
   border: 1px solid #e5eef1;
   border-radius: 8px;
   background: #f7fbfc;
   overflow: hidden;
+}
+.instrument-preview-img :deep(.el-image__inner) {
+  object-fit: contain;
+  object-position: center;
+}
+.instrument-preview-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: 1px solid #d0d7dc;
+  border-radius: 50%;
+  background: #fff;
+  color: #334155;
+  font-size: 24px;
+  line-height: 32px;
+  cursor: pointer;
+  z-index: 2;
+}
+.instrument-preview-nav--prev { left: 4px; }
+.instrument-preview-nav--next { right: 4px; }
+.instrument-preview-nav:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+.instrument-preview-count {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  font-size: 12px;
 }
 .vendor-form-grid {
   display: grid;

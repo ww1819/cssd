@@ -81,6 +81,10 @@ public class RecycleWashPackService {
         return support.recycleBillNo();
     }
 
+    public String nextWashBillNo() {
+        return support.billNo("QX");
+    }
+
     @Transactional
     public CssdRecycleBill alignRecycleBillNo(Map<String, Object> body) {
         String id = str(body.get("id"));
@@ -102,6 +106,7 @@ public class RecycleWashPackService {
         if (bill == null) {
             throw new BizException("回收单不存在");
         }
+        support.requireOrg(bill.getOrgId());
         if (billNo.equals(bill.getBillNo())) {
             return bill;
         }
@@ -146,13 +151,18 @@ public class RecycleWashPackService {
         }
 
         CssdRecycleBill bill;
+        String orgId = support.writeOrgId(support.resolveDeptOrgId(dept.getCampusId()));
+        String orgCode = support.orgCodeOf(orgId);
         if (existing != null) {
+            support.requireOrg(existing.getOrgId());
             String st = existing.getBillStatus() == null ? "" : existing.getBillStatus().trim();
             if ("approved".equalsIgnoreCase(st) || "已审核".equals(st)) {
                 throw new BizException("回收单已审核，不能重复提交: " + existing.getBillNo());
             }
             // 未审核单据允许改单后按原单号重新提交：更新主表并替换明细
             bill = existing;
+            bill.setOrgId(orgId);
+            bill.setOrgCode(orgCode);
             bill.setBillStatus("submitted");
             bill.setDeptId(dept.getId());
             bill.setDeptCode(dept.getDeptCode());
@@ -170,6 +180,8 @@ public class RecycleWashPackService {
         } else {
             bill = new CssdRecycleBill();
             bill.setId(support.id());
+            bill.setOrgId(orgId);
+            bill.setOrgCode(orgCode);
             if (clientBillNo != null && !clientBillNo.isBlank()) {
                 bill.setBillNo(clientBillNo.trim());
             } else {
@@ -193,6 +205,8 @@ public class RecycleWashPackService {
         for (Map<String, Object> it : items) {
             CssdRecycleItem row = new CssdRecycleItem();
             row.setId(support.id());
+            row.setOrgId(bill.getOrgId());
+            row.setOrgCode(bill.getOrgCode());
             row.setBillId(bill.getId());
             row.setBillNo(bill.getBillNo());
             row.setLineNo(line++);
@@ -203,6 +217,7 @@ public class RecycleWashPackService {
                 if (inst == null) {
                     throw new BizException("条码不存在: " + barcode);
                 }
+                support.requireOrg(inst.getOrgId());
                 row.setInstanceId(inst.getId());
                 row.setBarcode(inst.getBarcode());
                 row.setTemplateId(inst.getTemplateId());
@@ -215,6 +230,7 @@ public class RecycleWashPackService {
                 if (tpl == null) {
                     throw new BizException("无码入洗必须选择包模板");
                 }
+                support.requireOrg(tpl.getOrgId());
                 row.setTemplateId(tpl.getId());
                 row.setTemplateCode(tpl.getTemplateCode());
                 row.setTemplateName(tpl.getTemplateName());
@@ -245,7 +261,19 @@ public class RecycleWashPackService {
         LoginUser user = support.user();
         CssdWashBatch batch = new CssdWashBatch();
         batch.setId(support.id());
-        batch.setBatchNo(support.billNo("QX"));
+        String fallbackOrg = null;
+        String batchNo = str(body.get("batchNo"));
+        if (batchNo == null || batchNo.isBlank()) {
+            batchNo = support.billNo("QX");
+        } else {
+            batchNo = batchNo.trim();
+            Long dup = washBatchMapper.selectCount(new LambdaQueryWrapper<CssdWashBatch>()
+                    .eq(CssdWashBatch::getBatchNo, batchNo));
+            if (dup != null && dup > 0) {
+                throw new BizException("清洗单号已存在：" + batchNo);
+            }
+        }
+        batch.setBatchNo(batchNo);
         batch.setWashMode(str(body.getOrDefault("washMode", "machine")));
         batch.setTemplateWashMode(str(body.get("templateWashMode")));
         batch.setModeOverridden(num(body.get("modeOverridden"), 0));
@@ -259,6 +287,8 @@ public class RecycleWashPackService {
         if (deviceId != null) {
             CssdDevice d = deviceMapper.selectById(deviceId);
             if (d != null) {
+                support.requireOrg(d.getOrgId());
+                fallbackOrg = d.getOrgId();
                 batch.setDeviceId(d.getId());
                 batch.setDeviceCode(d.getDeviceCode());
                 batch.setDeviceName(d.getDeviceName());
@@ -274,9 +304,16 @@ public class RecycleWashPackService {
                 batch.setProgramName(p.getProgramName());
             }
         }
-        batch.setOperatorId(user.getStaffId());
-        batch.setOperatorNo(user.getStaffNo());
-        batch.setOperatorName(user.getStaffName());
+        fillWashStaff(batch, str(body.get("operatorId")), true, user);
+        String checkerId = str(body.get("checkerId"));
+        if (checkerId != null && !checkerId.isBlank()) {
+            fillWashStaff(batch, checkerId, false, user);
+        }
+        String checkResult = str(body.get("checkResult"));
+        if (checkResult != null && !checkResult.isBlank()) {
+            batch.setCheckResult(checkResult);
+            batch.setCheckedAt(support.now());
+        }
         batch.setRemark(str(body.get("remark")));
         OffsetDateTime startedAt = parseDateTime(str(body.get("startTime")));
         OffsetDateTime finishedAt = parseDateTime(str(body.get("endTime")));
@@ -286,6 +323,9 @@ public class RecycleWashPackService {
         if (finishedAt != null) {
             batch.setFinishedAt(finishedAt);
         }
+        String orgId = support.writeOrgId(fallbackOrg);
+        batch.setOrgId(orgId);
+        batch.setOrgCode(support.orgCodeOf(orgId));
         washBatchMapper.insert(batch);
         List<String> recycleItemIds = (List<String>) body.get("recycleItemIds");
         if (recycleItemIds == null || recycleItemIds.isEmpty()) {
@@ -297,8 +337,11 @@ public class RecycleWashPackService {
             if (ri == null) {
                 throw new BizException("回收明细不存在");
             }
+            support.requireOrg(ri.getOrgId());
             CssdWashItem wi = new CssdWashItem();
             wi.setId(support.id());
+            wi.setOrgId(batch.getOrgId());
+            wi.setOrgCode(batch.getOrgCode());
             wi.setBatchId(batch.getId());
             wi.setBatchNo(batch.getBatchNo());
             wi.setLineNo(line++);
@@ -324,6 +367,7 @@ public class RecycleWashPackService {
         if (batch == null || !"draft".equals(batch.getBatchStatus())) {
             throw new BizException("仅草稿批次可开始");
         }
+        support.requireOrg(batch.getOrgId());
         batch.setBatchStatus("running");
         batch.setStartedAt(support.now());
         washBatchMapper.updateById(batch);
@@ -346,6 +390,7 @@ public class RecycleWashPackService {
         if (batch == null || !"running".equals(batch.getBatchStatus())) {
             throw new BizException("仅进行中批次可结束");
         }
+        support.requireOrg(batch.getOrgId());
         batch.setBatchStatus("finished");
         batch.setFinishedAt(support.now());
         if (body != null) {
@@ -362,6 +407,7 @@ public class RecycleWashPackService {
         if (batch == null || !"finished".equals(batch.getBatchStatus())) {
             throw new BizException("须先结束清洗再检测");
         }
+        support.requireOrg(batch.getOrgId());
         String result = str(body.getOrDefault("checkResult", "pass"));
         if ("pass".equals(batch.getCheckResult()) && "pass".equals(result)) {
             return batch;
@@ -388,6 +434,7 @@ public class RecycleWashPackService {
         if (old == null || !"fail".equals(old.getCheckResult())) {
             throw new BizException("仅检测不合格批次可复洗");
         }
+        support.requireOrg(old.getOrgId());
         Map<String, Object> body = new java.util.HashMap<>();
         body.put("washMode", old.getWashMode());
         body.put("deviceId", old.getDeviceId());
@@ -407,6 +454,7 @@ public class RecycleWashPackService {
         if (tpl == null || Integer.valueOf(0).equals(tpl.getIsActive())) {
             throw new BizException("模板不存在或已禁用");
         }
+        support.requireOrg(tpl.getOrgId());
         if (Integer.valueOf(0).equals(tpl.getNeedPack())) {
             throw new BizException("该模板不走配包");
         }
@@ -415,6 +463,7 @@ public class RecycleWashPackService {
         if (ri == null) {
             throw new BizException("必须指定来源回收明细");
         }
+        support.requireOrg(ri.getOrgId());
         int remain = ri.getQty() - (ri.getPackedQty() == null ? 0 : ri.getPackedQty());
         int qty = num(body.get("qty"), 1);
         if (qty > remain) {
@@ -425,6 +474,9 @@ public class RecycleWashPackService {
         }
         CssdPackInstance inst = new CssdPackInstance();
         inst.setId(support.id());
+        String packOrgId = support.writeOrgId(tpl.getOrgId() != null ? tpl.getOrgId() : ri.getOrgId());
+        inst.setOrgId(packOrgId);
+        inst.setOrgCode(support.orgCodeOf(packOrgId));
         inst.setBarcode("P" + support.billNo("PK").substring(2));
         inst.setLabelCarrier("qr");
         inst.setTemplateId(tpl.getId());
@@ -488,6 +540,7 @@ public class RecycleWashPackService {
         if (inst == null) {
             throw new BizException("实例不存在");
         }
+        support.requireOrg(inst.getOrgId());
         support.requireStatus(inst, "packed");
         boolean pass = !"0".equals(String.valueOf(body.getOrDefault("pass", "1")));
         if (!pass) {
@@ -513,6 +566,7 @@ public class RecycleWashPackService {
         if (inst == null) {
             throw new BizException("实例不存在");
         }
+        support.requireOrg(inst.getOrgId());
         support.requireStatus(inst, "packed");
         inst.setStatus("voided");
         instanceMapper.updateById(inst);
@@ -603,6 +657,30 @@ public class RecycleWashPackService {
             return Integer.parseInt(String.valueOf(o));
         } catch (NumberFormatException e) {
             return def;
+        }
+    }
+
+    private void fillWashStaff(CssdWashBatch batch, String staffId, boolean operator, LoginUser user) {
+        if (staffId == null || staffId.isBlank()) {
+            if (operator) {
+                batch.setOperatorId(user.getStaffId());
+                batch.setOperatorNo(user.getStaffNo());
+                batch.setOperatorName(user.getStaffName());
+            }
+            return;
+        }
+        CssdStaff staff = staffMapper.selectById(staffId);
+        if (staff == null) {
+            throw new BizException(operator ? "清洗执行人不存在" : "复核人不存在");
+        }
+        if (operator) {
+            batch.setOperatorId(staff.getId());
+            batch.setOperatorNo(staff.getStaffNo());
+            batch.setOperatorName(staff.getStaffName());
+        } else {
+            batch.setCheckerId(staff.getId());
+            batch.setCheckerNo(staff.getStaffNo());
+            batch.setCheckerName(staff.getStaffName());
         }
     }
 

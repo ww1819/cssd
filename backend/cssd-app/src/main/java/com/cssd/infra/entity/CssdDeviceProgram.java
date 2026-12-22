@@ -8,6 +8,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_device_program", schema = "cssd")
 public class CssdDeviceProgram extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String deviceId;
     private String deviceCode;
     private String deviceName;

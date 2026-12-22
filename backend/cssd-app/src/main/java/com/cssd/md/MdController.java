@@ -693,11 +693,12 @@ public class MdController {
 
     @GetMapping("/materials")
     public ApiResult<?> materials(PageQuery q) {
-        return page(materialMapper, q, "material_code", "material_name", "name_pinyin");
+        return scopedPage(materialMapper, q, "material_code", "material_name", "name_pinyin");
     }
 
     @PostMapping("/materials")
     public ApiResult<CssdPackMaterial> saveMaterial(@RequestBody CssdPackMaterial e) {
+        stampOrg(e);
         e.setNamePinyin(PinyinCodeUtil.initials(e.getMaterialName()));
         return ApiResult.ok(upsert(materialMapper, e, "pack_material"));
     }
@@ -930,7 +931,7 @@ public class MdController {
         return ApiResult.ok(Map.of("template", t, "items", items));
     }
 
-    /** 明细补充器械基础档案中的单位/单价/厂家/条码（展示用） */
+    /** 明细补充器械基础档案中的单位/单价/厂家/条码/图片（展示用） */
     private void fillTemplateItemInstrumentSnapshot(List<CssdPackTemplateItem> items) {
         if (items == null || items.isEmpty()) return;
         List<String> ids = items.stream()
@@ -953,6 +954,7 @@ public class MdController {
             item.setMaterialName(inst.getMaterialName());
             item.setPackRequirement(inst.getPackRequirement());
             item.setWashMethod(inst.getWashMethod());
+            item.setInstrumentImages(inst.getInstrumentImages());
             if (item.getSpec() == null || item.getSpec().isBlank()) item.setSpec(inst.getSpec());
             if (item.getModel() == null || item.getModel().isBlank()) item.setModel(inst.getModel());
         }
@@ -1063,7 +1065,10 @@ public class MdController {
                     .or().like("area_name", kw).or().like("operator_name", kw)
                     .or().like("manufacturer_name", kw).or().like("vendor_name", kw)
                     .or().like("brand_name", kw).or().like("country_name", kw)
-                    .or().like("device_reg_no", kw));
+                    .or().like("device_reg_no", kw).or().like("use_dept_name", kw)
+                    .or().like("manage_dept_name", kw).or().like("campus_name", kw)
+                    .or().like("region_name", kw).or().like("device_admin_name", kw)
+                    .or().like("daily_owner_name", kw).or().like("qualified_cert_no", kw));
         }
         long page = q.getPage() < 1 ? 1 : q.getPage();
         long size = q.getSize() < 1 ? 20 : q.getSize();
@@ -1117,7 +1122,7 @@ public class MdController {
             e.setDeviceNo(code);
         }
         if (e.getDeviceStatus() == null || e.getDeviceStatus().isBlank()) {
-            e.setDeviceStatus("空闲");
+            e.setDeviceStatus("在用");
         }
         if (e.getDeviceKind() == null || e.getDeviceKind().isBlank()) {
             e.setDeviceKind(guessDeviceKind(e.getDeviceType()));
@@ -1150,16 +1155,69 @@ public class MdController {
             e.setVendorName(null);
         }
         if (e.getOperatorId() != null && !e.getOperatorId().isBlank()) {
-            CssdStaff staff = staffMapper.selectById(e.getOperatorId());
-            if (staff == null) throw new com.cssd.common.BizException(400, "操作责任人不存在");
-            if (staff.getOrgId() != null && !staff.getOrgId().equals(e.getOrgId())) {
-                throw new com.cssd.common.BizException(400, "操作责任人不属于当前组织机构");
-            }
-            e.setOperatorName(staff.getStaffName());
+            e.setOperatorName(requireDeviceStaff(e.getOperatorId(), e.getOrgId(), "操作责任人").getStaffName());
         } else {
             e.setOperatorId(null);
             e.setOperatorName(null);
         }
+        if (e.getDeviceAdminId() != null && !e.getDeviceAdminId().isBlank()) {
+            e.setDeviceAdminName(requireDeviceStaff(e.getDeviceAdminId(), e.getOrgId(), "设备管理员").getStaffName());
+        } else {
+            e.setDeviceAdminId(null);
+            e.setDeviceAdminName(null);
+        }
+        if (e.getDailyOwnerId() != null && !e.getDailyOwnerId().isBlank()) {
+            e.setDailyOwnerName(requireDeviceStaff(e.getDailyOwnerId(), e.getOrgId(), "日常负责人").getStaffName());
+        } else {
+            e.setDailyOwnerId(null);
+            e.setDailyOwnerName(null);
+        }
+        if (e.getUseDeptId() != null && !e.getUseDeptId().isBlank()) {
+            e.setUseDeptName(requireDeviceDept(e.getUseDeptId(), e.getOrgId(), "使用科室").getDeptName());
+        } else {
+            e.setUseDeptId(null);
+            e.setUseDeptName(null);
+        }
+        if (e.getManageDeptId() != null && !e.getManageDeptId().isBlank()) {
+            e.setManageDeptName(requireDeviceDept(e.getManageDeptId(), e.getOrgId(), "管理科室").getDeptName());
+        } else {
+            e.setManageDeptId(null);
+            e.setManageDeptName(null);
+        }
+        if (e.getCampusId() != null && !e.getCampusId().isBlank()) {
+            CssdArea area = areaMapper.selectById(e.getCampusId());
+            if (area == null) throw new com.cssd.common.BizException(400, "院区不存在");
+            if (area.getOrgId() != null && !area.getOrgId().equals(e.getOrgId())) {
+                throw new com.cssd.common.BizException(400, "院区不属于当前组织机构");
+            }
+            e.setCampusName(area.getAreaName());
+        } else {
+            e.setCampusId(null);
+            e.setCampusName(null);
+        }
+    }
+
+    private CssdStaff requireDeviceStaff(String staffId, String orgId, String label) {
+        CssdStaff staff = staffMapper.selectById(staffId);
+        if (staff == null) throw new com.cssd.common.BizException(400, label + "不存在");
+        if (staff.getOrgId() != null && !staff.getOrgId().equals(orgId)) {
+            throw new com.cssd.common.BizException(400, label + "不属于当前组织机构");
+        }
+        return staff;
+    }
+
+    private CssdDept requireDeviceDept(String deptId, String orgId, String label) {
+        CssdDept dept = deptMapper.selectById(deptId);
+        if (dept == null) throw new com.cssd.common.BizException(400, label + "不存在");
+        String campusId = dept.getCampusId();
+        if (campusId == null || campusId.isBlank() || campusId.equals(orgId)) {
+            return dept;
+        }
+        CssdArea area = areaMapper.selectById(campusId);
+        if (area != null && orgId.equals(area.getOrgId())) {
+            return dept;
+        }
+        throw new com.cssd.common.BizException(400, label + "不属于当前组织机构");
     }
 
     @DeleteMapping("/devices/{id}")
@@ -1244,6 +1302,12 @@ public class MdController {
     @GetMapping("/programs")
     public ApiResult<?> programs(PageQuery q) {
         QueryWrapper<CssdDeviceProgram> w = new QueryWrapper<CssdDeviceProgram>().orderByAsc("program_code");
+        String scope = scopedOrgId();
+        if (scope != null) {
+            w.eq("org_id", scope);
+        } else if (q.getOrgId() != null && !q.getOrgId().isBlank()) {
+            w.eq("org_id", q.getOrgId());
+        }
         if (q.getDeviceId() != null) {
             w.eq("device_id", q.getDeviceId());
         }
@@ -1255,17 +1319,25 @@ public class MdController {
 
     @PostMapping("/programs")
     public ApiResult<CssdDeviceProgram> saveProgram(@RequestBody CssdDeviceProgram e) {
+        if ((e.getOrgId() == null || e.getOrgId().isBlank()) && e.getDeviceId() != null) {
+            CssdDevice device = deviceMapper.selectById(e.getDeviceId());
+            if (device != null) {
+                e.setOrgId(device.getOrgId());
+            }
+        }
+        stampOrg(e);
         e.setNamePinyin(PinyinCodeUtil.initials(e.getProgramName()));
         return ApiResult.ok(upsert(programMapper, e, "device_program"));
     }
 
     @GetMapping("/baskets")
     public ApiResult<?> baskets(PageQuery q) {
-        return page(basketMapper, q, "basket_code", "basket_name", "name_pinyin");
+        return scopedPage(basketMapper, q, "basket_code", "basket_name", "name_pinyin");
     }
 
     @PostMapping("/baskets")
     public ApiResult<CssdBasket> saveBasket(@RequestBody CssdBasket e) {
+        stampOrg(e);
         e.setNamePinyin(PinyinCodeUtil.initials(e.getBasketName()));
         if (e.getBasketStatus() == null) {
             e.setBasketStatus("idle");
@@ -1275,33 +1347,36 @@ public class MdController {
 
     @GetMapping("/carts")
     public ApiResult<?> carts(PageQuery q) {
-        return page(cartMapper, q, "cart_code", "cart_name", "name_pinyin");
+        return scopedPage(cartMapper, q, "cart_code", "cart_name", "name_pinyin");
     }
 
     @PostMapping("/carts")
     public ApiResult<CssdCart> saveCart(@RequestBody CssdCart e) {
+        stampOrg(e);
         e.setNamePinyin(PinyinCodeUtil.initials(e.getCartName()));
         return ApiResult.ok(upsert(cartMapper, e, "cart"));
     }
 
     @GetMapping("/once-items")
     public ApiResult<?> onceItems(PageQuery q) {
-        return page(onceItemMapper, q, "item_code", "item_name", "name_pinyin");
+        return scopedPage(onceItemMapper, q, "item_code", "item_name", "name_pinyin");
     }
 
     @PostMapping("/once-items")
     public ApiResult<CssdOnceItem> saveOnceItem(@RequestBody CssdOnceItem e) {
+        stampOrg(e);
         e.setNamePinyin(PinyinCodeUtil.initials(e.getItemName()));
         return ApiResult.ok(upsert(onceItemMapper, e, "once_item"));
     }
 
     @GetMapping("/once-lots")
     public ApiResult<?> onceLots(PageQuery q) {
-        return page(onceLotMapper, q, "lot_no", "item_code", "item_name");
+        return scopedPage(onceLotMapper, q, "lot_no", "item_code", "item_name");
     }
 
     @PostMapping("/once-lots")
     public ApiResult<CssdOnceLot> saveLot(@RequestBody CssdOnceLot e) {
+        stampOrg(e);
         return ApiResult.ok(upsert(onceLotMapper, e, "once_lot"));
     }
 
@@ -1339,6 +1414,53 @@ public class MdController {
             }
         }
         return prefix + String.format("%06d", max + 1);
+    }
+
+    private void stampOrg(Object entity) {
+        try {
+            var getOrg = entity.getClass().getMethod("getOrgId");
+            var setOrg = entity.getClass().getMethod("setOrgId", String.class);
+            var setCode = entity.getClass().getMethod("setOrgCode", String.class);
+            String scope = scopedOrgId();
+            if (scope != null) {
+                setOrg.invoke(entity, scope);
+            }
+            String orgId = (String) getOrg.invoke(entity);
+            if (orgId == null || orgId.isBlank()) {
+                throw new com.cssd.common.BizException(400, "请选择所属组织机构");
+            }
+            requireOrgAccess(orgId);
+            CssdCampus org = campusMapper.selectById(orgId);
+            if (org != null) {
+                setCode.invoke(entity, org.getCampusCode());
+            }
+        } catch (com.cssd.common.BizException e) {
+            throw e;
+        } catch (ReflectiveOperationException e) {
+            throw new com.cssd.common.BizException(500, "组织机构写入失败");
+        }
+    }
+
+    private <T extends BaseEntity> ApiResult<?> scopedPage(BaseMapper<T> mapper, PageQuery q, String... cols) {
+        QueryWrapper<T> w = new QueryWrapper<T>().orderByDesc("created_at");
+        String scope = scopedOrgId();
+        if (scope != null) {
+            w.eq("org_id", scope);
+        } else if (q.getOrgId() != null && !q.getOrgId().isBlank()) {
+            w.eq("org_id", q.getOrgId());
+        }
+        if (q.getKeyword() != null && !q.getKeyword().isBlank()) {
+            w.and(x -> {
+                for (int i = 0; i < cols.length; i++) {
+                    if (i == 0) {
+                        x.like(cols[i], q.getKeyword());
+                    } else {
+                        x.or().like(cols[i], q.getKeyword());
+                    }
+                }
+            });
+        }
+        return ApiResult.ok(mapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
     private <T extends BaseEntity> ApiResult<?> page(BaseMapper<T> mapper, PageQuery q, String... cols) {

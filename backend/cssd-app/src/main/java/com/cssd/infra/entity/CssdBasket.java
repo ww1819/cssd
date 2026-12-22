@@ -8,6 +8,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_basket", schema = "cssd")
 public class CssdBasket extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String basketCode;
     private String basketName;
     private String namePinyin;

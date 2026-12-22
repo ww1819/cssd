@@ -9,6 +9,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_use_check", schema = "cssd")
 public class CssdUseCheck extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String checkNo;
     private String checkKind;
     private String checkStatus;

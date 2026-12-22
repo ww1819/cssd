@@ -60,6 +60,30 @@ public class CssdDevice extends BaseEntity {
     private String countryName;
     /** 医疗器械注册证号 */
     private String deviceRegNo;
+    /** 使用科室ID */
+    private String useDeptId;
+    /** 使用科室名称（冗余） */
+    private String useDeptName;
+    /** 管理科室ID */
+    private String manageDeptId;
+    /** 管理科室名称（冗余） */
+    private String manageDeptName;
+    /** 院区ID（cssd_area.id） */
+    private String campusId;
+    /** 院区名称（冗余） */
+    private String campusName;
+    /** 区域 */
+    private String regionName;
+    /** 设备管理员（cssd_staff.id） */
+    private String deviceAdminId;
+    /** 设备管理员姓名（冗余） */
+    private String deviceAdminName;
+    /** 日常负责人（cssd_staff.id） */
+    private String dailyOwnerId;
+    /** 日常负责人姓名（冗余） */
+    private String dailyOwnerName;
+    /** 合格证编号 */
+    private String qualifiedCertNo;
     /** 生产日期 */
     private LocalDate productionDate;
     /** 原值（元） */

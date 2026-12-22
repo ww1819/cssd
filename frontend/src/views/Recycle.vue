@@ -83,18 +83,23 @@
           </template>
           <div class="add-dialog-main">
             <div class="add-search-box">
-              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
+              <el-form :inline="true" label-width="auto" class="add-form-grid add-form-grid--row" @submit.prevent>
+                <el-form-item label="单据状态" class="add-form-status">
+                  <el-tag :type="statusTagType(currentBillStatus)" size="default" effect="light" class="bill-status-tag">
+                    {{ formatBillStatus(currentBillStatus) }}
+                  </el-tag>
+                </el-form-item>
                 <el-form-item label="单号">
                   <el-input
                     v-model="form.billNo"
                     clearable
                     placeholder="单号"
-                    class="add-field"
+                    class="add-field add-field--bill"
                     :disabled="editingIndex >= 0 || billViewOnly"
                   />
                 </el-form-item>
                 <el-form-item label="回收科室">
-                  <el-select v-model="form.deptId" filterable clearable placeholder="请选择科室" class="add-field" :disabled="billViewOnly">
+                  <el-select v-model="form.deptId" filterable clearable placeholder="请选择科室" class="add-field add-field--dept add-field--emph" :disabled="billViewOnly">
                     <el-option
                       v-for="d in depts"
                       :key="d.id"
@@ -103,8 +108,17 @@
                     />
                   </el-select>
                 </el-form-item>
+                <el-form-item label="回收数量">
+                  <el-input-number
+                    v-model="form.qty"
+                    :min="0"
+                    :controls="false"
+                    disabled
+                    class="add-field add-field--qty add-field--emph"
+                  />
+                </el-form-item>
                 <el-form-item label="下收人">
-                  <el-select v-model="form.senderId" filterable clearable placeholder="请选择下收人" class="add-field" :disabled="billViewOnly">
+                  <el-select v-model="form.senderId" filterable clearable placeholder="请选择下收人" class="add-field add-field--staff add-field--emph" :disabled="billViewOnly">
                     <el-option
                       v-for="s in staffs"
                       :key="s.id"
@@ -114,7 +128,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="接收人">
-                  <el-select v-model="form.receiverId" filterable clearable placeholder="请选择接收人" class="add-field" :disabled="billViewOnly">
+                  <el-select v-model="form.receiverId" filterable clearable placeholder="请选择接收人" class="add-field add-field--staff add-field--emph" :disabled="billViewOnly">
                     <el-option
                       v-for="s in staffs"
                       :key="s.id"
@@ -124,7 +138,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="核对人">
-                  <el-select v-model="form.checkerId" filterable clearable placeholder="请选择核对人" class="add-field" :disabled="billViewOnly">
+                  <el-select v-model="form.checkerId" filterable clearable placeholder="请选择核对人" class="add-field add-field--staff add-field--emph" :disabled="billViewOnly">
                     <el-option
                       v-for="s in staffs"
                       :key="s.id"
@@ -133,40 +147,8 @@
                     />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="单据状态">
-                  <el-tag :type="statusTagType(currentBillStatus)" size="default" effect="light" class="bill-status-tag">
-                    {{ formatBillStatus(currentBillStatus) }}
-                  </el-tag>
-                </el-form-item>
                 <el-form-item label="备注" class="add-form-remark">
                   <el-input v-model="form.remark" clearable placeholder="备注" class="add-field-remark" :disabled="billViewOnly" />
-                </el-form-item>
-                <el-form-item label="包编码">
-                  <el-input
-                    ref="packCodeInputRef"
-                    v-model="form.packCode"
-                    clearable
-                    placeholder="输入包编码回车录入"
-                    class="add-field add-field--sm"
-                    :disabled="packCodeLoading || billViewOnly"
-                    @keyup.enter="onPackCodeEnter"
-                    @clear="onPackCodeClear"
-                  />
-                </el-form-item>
-                <el-form-item label="回收数量">
-                  <el-input-number
-                    v-model="form.qty"
-                    :min="0"
-                    :controls="false"
-                    disabled
-                    class="add-field add-field--qty"
-                  />
-                </el-form-item>
-                <el-form-item label="加急">
-                  <el-checkbox v-model="form.urgent" :disabled="billViewOnly">加急</el-checkbox>
-                </el-form-item>
-                <el-form-item label="感染">
-                  <el-checkbox v-model="form.infect" :disabled="billViewOnly">感染</el-checkbox>
                 </el-form-item>
               </el-form>
             </div>
@@ -179,6 +161,17 @@
                 @click="openExtInfoDialog()"
               >外来器械信息</el-button>
               <el-button v-if="!billViewOnly" type="primary" @click="onPackConfig">包配置</el-button>
+              <span class="add-action-label">包编码</span>
+              <el-input
+                ref="packCodeInputRef"
+                v-model="form.packCode"
+                clearable
+                placeholder="包编码"
+                class="add-field add-field--pack"
+                :disabled="packCodeLoading || billViewOnly"
+                @keyup.enter="onPackCodeEnter"
+                @clear="onPackCodeClear"
+              />
               <el-button
                 v-if="isExtRecycle"
                 type="primary"
@@ -437,9 +430,11 @@
             </el-dialog>
 
             <div class="pack-cfg-body bill-detail-body">
-              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill">
+              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill" :class="{ 'pack-cfg-tree-pane--ext': isExtRecycle }">
                 <div class="pack-cfg-tree-hd pack-cfg-tree-hd--bill">
                   <span class="pack-cfg-tree-col pack-cfg-tree-col--check" />
+                  <span class="pack-cfg-tree-col pack-cfg-tree-col--flag">加急</span>
+                  <span class="pack-cfg-tree-col pack-cfg-tree-col--flag">感染</span>
                   <span class="pack-cfg-tree-col pack-cfg-tree-col--code">包编码</span>
                   <span
                     class="pack-cfg-tree-col pack-cfg-tree-col--name pack-cfg-tree-col--sortable"
@@ -468,6 +463,24 @@
                     <div class="pack-cfg-tree-leaf">
                       <span class="pack-cfg-tree-col pack-cfg-tree-col--check" @click.stop>
                         <el-checkbox v-model="data.checked" @click.stop />
+                      </span>
+                      <span class="pack-cfg-tree-col pack-cfg-tree-col--flag" @click.stop>
+                        <el-checkbox
+                          v-model="data.urgent"
+                          class="add-flag-check"
+                          :disabled="billViewOnly"
+                          @click.stop
+                          @change="onBillPackFlagChange"
+                        />
+                      </span>
+                      <span class="pack-cfg-tree-col pack-cfg-tree-col--flag" @click.stop>
+                        <el-checkbox
+                          v-model="data.infect"
+                          class="add-flag-check"
+                          :disabled="billViewOnly"
+                          @click.stop
+                          @change="onBillPackFlagChange"
+                        />
                       </span>
                       <span class="pack-cfg-tree-col pack-cfg-tree-col--code" :title="data.code">{{ data.code }}</span>
                       <span class="pack-cfg-tree-col pack-cfg-tree-col--name" :title="data.name">{{ data.name }}</span>
@@ -498,6 +511,40 @@
                     </div>
                   </template>
                 </el-tree>
+                <div class="bill-pack-image-box">
+                  <div class="bill-pack-image-hd">
+                    包图片
+                    <span v-if="activeBillPack?.code" class="bill-pack-image-sub">{{ activeBillPack.code }} {{ activeBillPack.name }}</span>
+                  </div>
+                  <div class="bill-pack-image-stage">
+                    <button
+                      v-if="activePackImages.length > 1"
+                      type="button"
+                      class="bill-pack-image-nav bill-pack-image-nav--prev"
+                      title="上一张"
+                      @click="shiftBillPackImage(-1)"
+                    >‹</button>
+                    <img
+                      v-if="activePackImages[billPackImageIndex]?.dataUrl"
+                      :src="activePackImages[billPackImageIndex].dataUrl"
+                      alt="包图片"
+                      class="bill-pack-image-img"
+                      title="双击放大预览"
+                      @dblclick="previewActivePackImages"
+                    />
+                    <span v-else class="bill-pack-image-empty">{{ activeBillPack ? '暂无图片' : '请选择器械包' }}</span>
+                    <button
+                      v-if="activePackImages.length > 1"
+                      type="button"
+                      class="bill-pack-image-nav bill-pack-image-nav--next"
+                      title="下一张"
+                      @click="shiftBillPackImage(1)"
+                    >›</button>
+                    <div v-if="activePackImages.length > 1" class="bill-pack-image-count">
+                      {{ billPackImageIndex + 1 }} / {{ activePackImages.length }}
+                    </div>
+                  </div>
+                </div>
               </div>
               <div class="pack-cfg-main">
                 <div class="add-dialog-table-wrap">
@@ -518,9 +565,9 @@
                     <el-table-column prop="materialName" label="材质" min-width="90" show-overflow-tooltip />
                     <el-table-column prop="packRequirement" label="包装要求" min-width="110" show-overflow-tooltip />
                     <el-table-column prop="washMethod" label="清洗方式" min-width="100" show-overflow-tooltip />
-                    <el-table-column v-if="!billViewOnly" label="操作" width="90" align="center" fixed="right">
-                      <template #default="{ $index }">
-                        <el-button type="danger" link size="small" @click="removeDraft($index)">删除</el-button>
+                    <el-table-column label="图片" width="80" align="center" header-align="center" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" @click="previewDraftInstrumentImages(row)">预览</el-button>
                       </template>
                     </el-table-column>
                   </el-table>
@@ -538,6 +585,54 @@
                 <el-button :icon="Close" @click="addVisible = false">取消</el-button>
                 <el-button type="primary" :icon="Check" @click="saveBill">保存</el-button>
               </template>
+            </div>
+          </template>
+        </el-dialog>
+
+        <el-dialog
+          v-model="instrumentPreviewVisible"
+          :show-close="false"
+          :append-to-body="false"
+          :append-to="recyclePanelRef || 'body'"
+          :close-on-click-modal="false"
+          width="720px"
+          modal-class="recycle-preview-modal"
+          class="instrument-preview-dialog"
+        >
+          <template #header>
+            <div class="add-dialog-hd">
+              <span class="add-dialog-title">{{ instrumentPreviewTitle }}</span>
+              <button type="button" class="add-dialog-close" title="关闭" @click="instrumentPreviewVisible = false">关闭</button>
+            </div>
+          </template>
+          <div v-if="instrumentPreviewImages.length" class="instrument-preview-stage">
+            <button
+              v-if="instrumentPreviewImages.length > 1"
+              type="button"
+              class="instrument-preview-nav instrument-preview-nav--prev"
+              title="上一张"
+              @click="shiftInstrumentPreview(-1)"
+            >‹</button>
+            <el-image
+              :src="instrumentPreviewImages[instrumentPreviewIndex]?.dataUrl"
+              fit="contain"
+              class="instrument-preview-img"
+            />
+            <button
+              v-if="instrumentPreviewImages.length > 1"
+              type="button"
+              class="instrument-preview-nav instrument-preview-nav--next"
+              title="下一张"
+              @click="shiftInstrumentPreview(1)"
+            >›</button>
+            <div v-if="instrumentPreviewImages.length > 1" class="instrument-preview-count">
+              {{ instrumentPreviewIndex + 1 }} / {{ instrumentPreviewImages.length }}
+            </div>
+          </div>
+          <el-empty v-else description="暂无图片" />
+          <template #footer>
+            <div class="add-dialog-ft">
+              <el-button @click="instrumentPreviewVisible = false">关闭</el-button>
             </div>
           </template>
         </el-dialog>
@@ -983,11 +1078,6 @@
                     <el-table-column prop="materialName" label="材质" min-width="90" show-overflow-tooltip />
                     <el-table-column prop="packRequirement" label="包装要求" min-width="110" show-overflow-tooltip />
                     <el-table-column prop="washMethod" label="清洗方式" min-width="100" show-overflow-tooltip />
-                    <el-table-column label="操作" width="90" align="center" fixed="right">
-                      <template #default>
-                        <span class="muted-op">—</span>
-                      </template>
-                    </el-table-column>
                   </el-table>
                 </div>
               </div>
@@ -1245,17 +1335,28 @@ const recyclePanelRef = ref(null)
 const queryPanelRef = ref(null)
 const deptId = ref('10000000-0000-7000-8000-000000000012')
 const basketId = ref('80000000-0000-7000-8000-000000000001')
-function createQuery() {
+function formatLocalDate(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+function defaultRegisterDateRange() {
+  const to = new Date()
+  const from = new Date()
+  from.setDate(from.getDate() - 5)
+  return { dateFrom: formatLocalDate(from), dateTo: formatLocalDate(to) }
+}
+function createQuery({ withDefaultDates = false } = {}) {
+  const dates = withDefaultDates ? defaultRegisterDateRange() : { dateFrom: '', dateTo: '' }
   return {
     billNo: '',
     deptId: '',
-    dateFrom: '',
-    dateTo: '',
+    dateFrom: dates.dateFrom,
+    dateTo: dates.dateTo,
     status: ''
   }
 }
-const query = ref(createQuery())
-const appliedQuery = ref(createQuery())
+const query = ref(createQuery({ withDefaultDates: true }))
+const appliedQuery = ref(createQuery({ withDefaultDates: true }))
 const manageQuery = ref(createQuery())
 const manageAppliedQuery = ref(createQuery())
 const managePage = ref(1)
@@ -1364,6 +1465,46 @@ const draftItems = computed(() => {
   const pack = billPackEntries.value.find((x) => x.id === activeBillPackId.value)
   return pack?.items || []
 })
+const activeBillPack = computed(() =>
+  billPackEntries.value.find((x) => x.id === activeBillPackId.value) || null
+)
+const billPackImageIndex = ref(0)
+const instrumentPreviewVisible = ref(false)
+const instrumentPreviewTitle = ref('产品图片预览')
+const instrumentPreviewImages = ref([])
+const instrumentPreviewIndex = ref(0)
+function parseInstrumentJsonList(raw) {
+  if (Array.isArray(raw)) return raw
+  if (!raw) return []
+  try {
+    const v = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+function toImageList(raw) {
+  const list = parseInstrumentJsonList(raw)
+    .map((x) => ({ name: x?.name || 'image', dataUrl: x?.dataUrl || '' }))
+    .filter((x) => x.dataUrl)
+  if (list.length) return list
+  const s = String(raw || '').trim()
+  if (s.startsWith('data:') || s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/')) {
+    return [{ name: 'image', dataUrl: s }]
+  }
+  return []
+}
+const activePackImages = computed(() => toImageList(activeBillPack.value?.imageUrl))
+function shiftBillPackImage(step) {
+  const total = activePackImages.value.length
+  if (total <= 1) return
+  billPackImageIndex.value = (billPackImageIndex.value + step + total) % total
+}
+function shiftInstrumentPreview(step) {
+  const total = instrumentPreviewImages.value.length
+  if (total <= 1) return
+  instrumentPreviewIndex.value = (instrumentPreviewIndex.value + step + total) % total
+}
 const BILL_STATUS = {
   DRAFT: '未提交',
   SUBMITTED: '未审核',
@@ -1640,7 +1781,15 @@ function loadRegisterBillsFromStorage(kind = registerKindOf()) {
 
 function persistRegisterBills(kind = registerKindOf(), rows = items.value) {
   try {
-    localStorage.setItem(registerBillsStorageKey(kind), JSON.stringify(rows || []))
+    const slim = (rows || []).map((row) => {
+      const productItems = (row?.productItems || []).map((x) => {
+        const copy = { ...x }
+        delete copy.instrumentImages
+        return copy
+      })
+      return { ...row, productItems }
+    })
+    localStorage.setItem(registerBillsStorageKey(kind), JSON.stringify(slim))
   } catch { /* ignore quota */ }
 }
 
@@ -1709,7 +1858,8 @@ async function allocBillNo() {
   return genBillNoLocal()
 }
 
-function searchItems() {
+async function searchItems() {
+  await mergeServerRegisterBills(registerKindOf())
   appliedQuery.value = {
     billNo: query.value.billNo || '',
     deptId: query.value.deptId || '',
@@ -1721,8 +1871,8 @@ function searchItems() {
 }
 
 function resetQuery() {
-  query.value = createQuery()
-  appliedQuery.value = createQuery()
+  query.value = createQuery({ withDefaultDates: true })
+  appliedQuery.value = createQuery({ withDefaultDates: true })
   page.value = 1
 }
 
@@ -1781,7 +1931,8 @@ function buildProductLine(extra = {}) {
     checkerName: staffName(form.value.checkerId),
     urgentFlag: (extra.urgentFlag != null ? extra.urgentFlag : form.value.urgent) ? 1 : 0,
     infectFlag: (extra.infectFlag != null ? extra.infectFlag : form.value.infect) ? 1 : 0,
-    remark: form.value.remark || extra.remark || ''
+    remark: form.value.remark || extra.remark || '',
+    instrumentImages: extra.instrumentImages || ''
   }
 }
 
@@ -1827,8 +1978,32 @@ function syncRecycleQtyFromDraft() {
   form.value.qty = billPackEntries.value.reduce((sum, pack) => sum + calcDraftQty(pack.items), 0)
 }
 
+function syncBillFlagsFromPacks() {
+  const packs = billPackEntries.value || []
+  form.value.urgent = packs.some((p) => !!p.urgent)
+  form.value.infect = packs.some((p) => !!p.infect)
+  for (const pack of packs) {
+    const urgentFlag = pack.urgent ? 1 : 0
+    const infectFlag = pack.infect ? 1 : 0
+    for (const item of pack.items || []) {
+      item.urgentFlag = urgentFlag
+      item.infectFlag = infectFlag
+    }
+  }
+}
+
+function onBillPackFlagChange() {
+  syncBillFlagsFromPacks()
+}
+
 function flattenBillPackItems() {
-  return billPackEntries.value.flatMap((pack) => (pack.items || []).map((x) => ({ ...x })))
+  return billPackEntries.value.flatMap((pack) =>
+    (pack.items || []).map((x) => {
+      const rest = { ...x }
+      delete rest.instrumentImages
+      return rest
+    })
+  )
 }
 
 function focusPackCodeInput() {
@@ -1839,9 +2014,131 @@ function focusPackCodeInput() {
 
 function selectBillPack(packId) {
   activeBillPackId.value = packId || ''
+  billPackImageIndex.value = 0
   nextTick(() => {
     if (packId) billPackTreeRef.value?.setCurrentKey?.(packId)
   })
+  if (packId) hydrateBillPackImages(packId)
+}
+
+const billPackImageHydrating = new Map()
+async function hydrateBillPackImages(packId) {
+  const packs = packId
+    ? (billPackEntries.value || []).filter((p) => p.id === packId)
+    : [...(billPackEntries.value || [])]
+  await Promise.all(packs.map((pack) => hydrateOneBillPackImages(pack)))
+}
+
+async function fetchBillPackTemplateDetail(pack) {
+  try {
+    return await http.get(`/md/templates/${pack.id}`, { silent: true })
+  } catch {
+    const code = String(pack.code || '').trim()
+    if (!code) throw new Error('missing pack code')
+    const res = await http.get('/md/templates', { params: { page: 1, size: 20, keyword: code }, silent: true })
+    const hit = (res?.data?.records || []).find(
+      (r) => String(r.templateCode || '').trim().toLowerCase() === code.toLowerCase()
+    )
+    if (!hit?.id) throw new Error('pack template not found')
+    return await http.get(`/md/templates/${hit.id}`, { silent: true })
+  }
+}
+
+async function hydrateOneBillPackImages(pack) {
+  if (!pack?.id) return
+  if (pack.imageLoaded) return
+  if (billPackImageHydrating.has(pack.id)) return billPackImageHydrating.get(pack.id)
+  const task = (async () => {
+    try {
+      const res = await fetchBillPackTemplateDetail(pack)
+      const tpl = res?.data?.template || {}
+      pack.imageUrl = tpl.imageUrl || pack.imageUrl || ''
+      const byInst = new Map(
+        (res?.data?.items || []).map((x) => [String(x.instrumentId || ''), x.instrumentImages || ''])
+      )
+      for (const item of pack.items || []) {
+        const key = String(item.instrumentId || '')
+        if (key && byInst.has(key)) item.instrumentImages = byInst.get(key) || ''
+      }
+      await fillPackItemInstrumentImages(pack)
+      pack.imageLoaded = true
+      if (pack.id === activeBillPackId.value) billPackImageIndex.value = 0
+    } catch {
+      pack.imageLoaded = false
+    } finally {
+      billPackImageHydrating.delete(pack.id)
+    }
+  })()
+  billPackImageHydrating.set(pack.id, task)
+  return task
+}
+
+async function fillPackItemInstrumentImages(pack) {
+  const missing = (pack?.items || []).filter((item) =>
+    !toImageList(item?.instrumentImages).length && (item?.instrumentId || item?.instrumentCode)
+  )
+  await Promise.all(missing.map(async (item) => {
+    item.instrumentImages = await fetchInstrumentImages(item)
+  }))
+}
+
+async function fetchInstrumentImages(row) {
+  const id = String(row?.instrumentId || '').trim()
+  const code = String(row?.instrumentCode || '').trim()
+  if (!id && !code) return ''
+  try {
+    const params = { page: 1, size: 50 }
+    if (code) params.keyword = code
+    const res = await http.get('/md/instruments', { params, silent: true })
+    const records = res?.data?.records || []
+    const hit = records.find((x) =>
+      (id && String(x.id) === id) ||
+      (code && String(x.instrumentCode || '').trim() === code)
+    )
+    return hit?.instrumentImages || ''
+  } catch {
+    return ''
+  }
+}
+
+async function previewDraftInstrumentImages(row) {
+  let list = toImageList(row?.instrumentImages)
+  const pack = activeBillPack.value
+  const hit = (pack?.items || []).find((x) =>
+    (row?.instrumentId && x.instrumentId === row.instrumentId) ||
+    (row?.instrumentCode && x.instrumentCode === row.instrumentCode)
+  )
+  if (!list.length) {
+    if (pack && !pack.imageLoaded) await hydrateOneBillPackImages(pack)
+    list = toImageList(hit?.instrumentImages || row?.instrumentImages)
+  }
+  if (!list.length) {
+    const raw = await fetchInstrumentImages(row)
+    if (row) row.instrumentImages = raw
+    if (hit) hit.instrumentImages = raw
+    list = toImageList(raw)
+  }
+  if (!list.length) {
+    ElMessage.warning('该明细暂无图片')
+    return
+  }
+  instrumentPreviewTitle.value = `产品图片预览 — ${row?.instrumentCode || ''} ${row?.instrumentName || ''}`.trim()
+  instrumentPreviewImages.value = list
+  instrumentPreviewIndex.value = 0
+  instrumentPreviewVisible.value = true
+}
+
+function previewActivePackImages() {
+  const pack = activeBillPack.value
+  const list = activePackImages.value
+  if (!list.length) {
+    ElMessage.warning('该包暂无图片')
+    return
+  }
+  instrumentPreviewTitle.value = `包图片预览 — ${pack?.code || ''} ${pack?.name || ''}`.trim()
+  instrumentPreviewImages.value = list
+  instrumentPreviewIndex.value = Math.min(billPackImageIndex.value, list.length - 1)
+  instrumentPreviewVisible.value = true
 }
 
 function removeBillPack(packId) {
@@ -1853,6 +2150,7 @@ function removeBillPack(packId) {
     selectBillPack(next?.id || '')
   }
   syncRecycleQtyFromDraft()
+  syncBillFlagsFromPacks()
 }
 
 function rebuildBillPackEntriesFromProducts(productItems, meta = {}) {
@@ -1868,6 +2166,8 @@ function rebuildBillPackEntriesFromProducts(productItems, meta = {}) {
         dept: item.deptName || findDept(item.deptId || meta.deptId)?.deptName || '',
         packType: item.packType || meta.packType || '',
         checked: false,
+        urgent: false,
+        infect: false,
         items: []
       })
     }
@@ -1875,11 +2175,20 @@ function rebuildBillPackEntriesFromProducts(productItems, meta = {}) {
     if (!g.code && item.packCode) g.code = item.packCode
     if (!g.name && item.packName) g.name = item.packName
     if (!g.category && item.packType) g.category = item.packType
+    if (Number(item.urgentFlag) === 1) g.urgent = true
+    if (Number(item.infectFlag || item.contaminationFlag) === 1) g.infect = true
     g.items.push({ ...item })
   }
   billPackEntries.value = [...groups.values()]
+  if (meta.urgentFlag && !billPackEntries.value.some((p) => p.urgent)) {
+    billPackEntries.value.forEach((p) => { p.urgent = true })
+  }
+  if (meta.infectFlag && !billPackEntries.value.some((p) => p.infect)) {
+    billPackEntries.value.forEach((p) => { p.infect = true })
+  }
   selectBillPack(billPackEntries.value[0]?.id || '')
   syncRecycleQtyFromDraft()
+  syncBillFlagsFromPacks()
 }
 
 function calcPackAmount(productItems) {
@@ -1908,16 +2217,22 @@ function mapPackCfgItemRow(row) {
     materialName: row?.materialName || '',
     packRequirement: row?.packRequirement || '',
     washMethod: row?.washMethod || '',
+    instrumentImages: row?.instrumentImages || '',
     qty: row?.qty ?? 1
   }
 }
 
 function rowDateKey(row) {
-  const raw = row?.createdAt || row?.billNo || ''
+  const raw = row?.createdAt || row?.recycAt || row?.billNo || ''
   if (!raw) return ''
-  // ISO: 2026-12-15T... 或单号 HS20261215...
-  if (/^\d{4}-\d{2}-\d{2}/.test(String(raw))) return String(raw).slice(0, 10)
-  const m = String(raw).match(/(\d{4})(\d{2})(\d{2})/)
+  const s = String(raw)
+  // ISO: 2026-12-15T... 按本地日期比较，避免时区把当天单据滤掉
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s)
+    if (!Number.isNaN(d.getTime())) return formatLocalDate(d)
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
+  const m = s.match(/(\d{4})(\d{2})(\d{2})/)
   return m ? `${m[1]}-${m[2]}-${m[3]}` : ''
 }
 
@@ -1974,7 +2289,8 @@ const filteredItems = computed(() => {
   }
   const from = q.dateFrom || ''
   const to = q.dateTo || ''
-  if (from || to) {
+  // 按单号精确查找时不受默认日期范围限制
+  if (!billNo && (from || to)) {
     rows = rows.filter((r) => {
       const d = rowDateKey(r)
       if (!d) return false
@@ -2160,7 +2476,7 @@ async function enrichManageList(rows) {
           }
           if (!tplCache.has(templateId)) {
             try {
-              const res = await http.get(`/md/templates/${templateId}`)
+              const res = await http.get(`/md/templates/${templateId}`, { silent: true })
               tplCache.set(templateId, {
                 tpl: res?.data?.template || {},
                 items: (res?.data?.items || []).map(mapPackCfgItemRow)
@@ -2508,7 +2824,7 @@ async function viewManageBill(row) {
       }
       if (!tplCache.has(templateId)) {
         try {
-          const res = await http.get(`/md/templates/${templateId}`)
+          const res = await http.get(`/md/templates/${templateId}`, { silent: true })
           const tpl = res?.data?.template || {}
           const items = (res?.data?.items || []).map(mapPackCfgItemRow)
           tplCache.set(templateId, { tpl, items })
@@ -2642,6 +2958,98 @@ function restoreRegisterBillsIfNeeded() {
   }
 }
 
+function currentCampusId() {
+  try {
+    return JSON.parse(localStorage.getItem('cssd_staff') || '{}')?.orgId || ''
+  } catch {
+    return ''
+  }
+}
+
+function billMatchesRegisterKind(bill, kind = registerKindOf()) {
+  const no = String(bill?.billNo || '').trim().toUpperCase()
+  const biz = String(bill?.bizKind || '').trim()
+  const packType = String(bill?.packType || '').trim()
+  const ext = no.startsWith('HSW') || biz === 'ext' || packType === '外来器械包' || packType === 'external'
+  return kind === 'ext' ? ext : !ext
+}
+
+function mapServerBillToRegisterRow(bill, kind = registerKindOf()) {
+  const mapped = mapServerBillStatus(bill?.billStatus || bill?.status)
+  return {
+    ...bill,
+    status: mapped.status,
+    billStatus: mapped.billStatus,
+    serverId: bill?.id || bill?.serverId || '',
+    createdAt: bill?.createdAt || bill?.recycAt || '',
+    createdByName: bill?.createdByName || bill?.recycStaffName || '',
+    qty: bill?.qty ?? 0,
+    amount: bill?.amount ?? 0,
+    bizKind: kind,
+    productItems: bill?.productItems || []
+  }
+}
+
+async function mergeServerRegisterBills(kind = registerKindOf()) {
+  try {
+    const res = await http.get('/recycle', { params: { page: 1, size: 500 }, silent: true })
+    let records = res?.data?.records || []
+    const campusId = currentCampusId()
+    if (campusId) {
+      records = records.filter((r) => !r.campusId || String(r.campusId) === String(campusId))
+    }
+    records = records.filter((r) => billMatchesRegisterKind(r, kind))
+    const orgKey = currentOrgScopeKey()
+    if (orgKey && orgKey !== 'platform') {
+      records = records.filter((r) => !r.orgId || String(r.orgId) === String(orgKey) || String(r.orgCode || '') === String(orgKey))
+    }
+    const local = [...(items.value || [])]
+    const byNo = new Map()
+    for (const row of local) {
+      const no = String(row?.billNo || '').trim()
+      if (no) byNo.set(no, row)
+    }
+    const missing = []
+    for (const bill of records) {
+      const no = String(bill?.billNo || '').trim()
+      if (!no) continue
+      const mapped = mapServerBillStatus(bill.billStatus)
+      const existed = byNo.get(no)
+      if (existed) {
+        existed.status = mapped.status
+        existed.billStatus = mapped.billStatus
+        existed.serverId = bill.id || existed.serverId || ''
+        existed.deptId = existed.deptId || bill.deptId || ''
+        existed.deptName = existed.deptName || bill.deptName || ''
+        existed.senderName = existed.senderName || bill.senderName || ''
+        existed.checkerName = existed.checkerName || bill.checkerName || ''
+        existed.receiverName = existed.receiverName || bill.receiverName || ''
+        existed.createdAt = existed.createdAt || bill.createdAt || bill.recycAt || ''
+        existed.createdByName = existed.createdByName || bill.recycStaffName || ''
+      } else {
+        missing.push(bill)
+      }
+    }
+    if (missing.length) {
+      await enrichManageList(missing)
+      for (const bill of missing) {
+        const row = mapServerBillToRegisterRow(bill, kind)
+        local.unshift(row)
+        byNo.set(String(row.billNo || '').trim(), row)
+      }
+    }
+    const serverNos = new Set(records.map((r) => String(r?.billNo || '').trim()).filter(Boolean))
+    items.value = local.filter((row) => {
+      const st = formatBillStatus(row?.status || row?.billStatus)
+      if (st === BILL_STATUS.DRAFT) return true
+      const no = String(row?.billNo || '').trim()
+      return !no || serverNos.has(no)
+    })
+  } catch {
+    /* 后端不可用时保持本地列表 */
+  }
+}
+
 function mapServerBillStatus(raw) {
   const s = formatBillStatus(raw)
   if (s === BILL_STATUS.APPROVED) return { status: BILL_STATUS.APPROVED, billStatus: 'approved' }
@@ -2701,13 +3109,17 @@ function switchRegisterItems(kind) {
   items.value = loadRegisterBillsFromStorage(kind)
   selected.value = []
   page.value = 1
-  query.value = createQuery()
-  appliedQuery.value = createQuery()
-  syncRegisterBillStatusFromServer()
+  query.value = createQuery({ withDefaultDates: true })
+  appliedQuery.value = createQuery({ withDefaultDates: true })
+  mergeServerRegisterBills(kind)
 }
 
 onMounted(async () => {
   restoreRegisterBillsIfNeeded()
+  if (isRegisterTab.value) {
+    await mergeServerRegisterBills(registerKindOf())
+    await syncRegisterBillStatusFromServer()
+  }
   try {
     depts.value = (await http.get('/md/depts', { params: { size: 100 } })).data.records || []
   } catch { depts.value = [] }
@@ -2715,19 +3127,18 @@ onMounted(async () => {
     baskets.value = (await http.get('/md/baskets', { params: { size: 100 } })).data.records || []
   } catch { baskets.value = [] }
   try {
-    tpls.value = (await http.get('/md/templates', { params: { size: 100 } })).data.records || []
-  } catch { tpls.value = [] }
-  try {
     staffs.value = (await http.get('/md/staffs', { params: { size: 200 } })).data.records || []
   } catch { staffs.value = [] }
   if (active.value === 'manage') await loadList()
   else if (active.value === 'ext-bill') await loadQueryList()
-  else if (isRegisterTab.value) await syncRegisterBillStatusFromServer()
 })
 
 onActivated(() => {
   restoreRegisterBillsIfNeeded()
-  if (isRegisterTab.value) syncRegisterBillStatusFromServer()
+  if (isRegisterTab.value) {
+    mergeServerRegisterBills(registerKindOf())
+    syncRegisterBillStatusFromServer()
+  }
   if (active.value === 'ext-bill') loadQueryList()
 })
 
@@ -2915,6 +3326,7 @@ async function openAddDialog() {
   form.value.billNo = await allocBillNo()
   billPackEntries.value = []
   activeBillPackId.value = ''
+  billPackImageIndex.value = 0
   lastAppliedPackCode.value = ''
   extInfoDraft.value = createExtInfoForm()
   extInfo.value = createExtInfoForm()
@@ -2931,6 +3343,8 @@ async function resetAddForm() {
   form.value.billNo = await allocBillNo()
   billPackEntries.value = []
   activeBillPackId.value = ''
+  billPackImageIndex.value = 0
+  instrumentPreviewVisible.value = false
   lastAppliedPackCode.value = ''
   packCodeLoading.value = false
   extInfoDraft.value = createExtInfoForm()
@@ -3050,8 +3464,9 @@ async function appendPackFromTemplate(pack) {
     materialName: item.materialName,
     packRequirement: item.packRequirement,
     washMethod: item.washMethod,
-    urgentFlag: form.value.urgent,
-    infectFlag: form.value.infect
+    instrumentImages: item.instrumentImages || '',
+    urgentFlag: 0,
+    infectFlag: 0
   }))
   billPackEntries.value.push({
     id: packId,
@@ -3060,9 +3475,14 @@ async function appendPackFromTemplate(pack) {
     category: packType,
     dept: tpl.ownerDeptName || findDept(tpl.ownerDeptId)?.deptName || '',
     packType,
+    imageUrl: tpl.imageUrl || pack.imageUrl || '',
+    imageLoaded: true,
     checked: false,
+    urgent: false,
+    infect: false,
     items: lines
   })
+  await fillPackItemInstrumentImages(billPackEntries.value[billPackEntries.value.length - 1])
   selectBillPack(packId)
   form.value.packCode = ''
   form.value.packName = tpl.templateName || ''
@@ -3096,7 +3516,9 @@ function openBillDialog(row, realIndex, { viewOnly = false } = {}) {
     packCode: row.packCode || '',
     packName: row.packName || '',
     packType: row.packType || '',
-    deptId: row.deptId || ''
+    deptId: row.deptId || '',
+    urgentFlag: !!row.urgentFlag,
+    infectFlag: !!row.infectFlag
   })
   // 恢复各包外来器械信息
   const packInfos = row.packExtInfos || []
@@ -3112,6 +3534,7 @@ function openBillDialog(row, realIndex, { viewOnly = false } = {}) {
   extInfo.value = { ...extInfoDraft.value }
   extInfoFocusPackId.value = ''
   addVisible.value = true
+  hydrateBillPackImages()
   if (!viewOnly) focusPackCodeInput()
 }
 
@@ -3298,6 +3721,7 @@ function removeDraft(index) {
 }
 
 function saveBill() {
+  syncBillFlagsFromPacks()
   const allItems = flattenBillPackItems()
   if (!allItems.length) {
     ElMessage.warning('请先录入包明细')
@@ -3388,6 +3812,7 @@ function currentOrgName() {
 /** 外器回收：院内外来器械收货单（针式打印机版式） */
 function printExtRecycleReceipt() {
   if (!isExtRecycle.value) return
+  syncBillFlagsFromPacks()
   if (!form.value?.billNo) {
     ElMessage.warning('暂无单据可打印')
     return
@@ -3928,8 +4353,12 @@ async function submit() {
 }
 .recycle-panel :deep(.add-item-dialog .el-dialog__footer) {
   flex-shrink: 0;
-  padding: 10px 16px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px !important;
   border-top: 1px solid #e6eaf0;
+  box-sizing: border-box;
 }
 .add-dialog-hd {
   display: flex;
@@ -3990,14 +4419,21 @@ async function submit() {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   background: #fff;
   border: 1px solid #e6eaf0;
   border-radius: 6px;
-  padding: 3px;
+  padding: 3px 8px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   box-sizing: border-box;
 }
+.add-action-label {
+  font-size: 14px;
+  color: #606266;
+  white-space: nowrap;
+}
+.add-action-box :deep(.add-field--pack.el-input) { width: 128px; }
 .add-form-grid {
   margin: 0;
   padding: 0;
@@ -4005,12 +4441,51 @@ async function submit() {
 .add-form-grid :deep(.el-form-item) {
   margin: 3px 8px 3px 0;
 }
+.add-form-grid--row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.add-form-grid--row :deep(.el-form-item) {
+  margin: 2px 8px 2px 0;
+  flex: 0 0 auto;
+}
+.add-form-grid--row :deep(.el-form-item__label) {
+  width: auto !important;
+  padding-right: 6px;
+}
+.add-form-status :deep(.el-form-item__content) {
+  width: auto;
+}
 .add-field { width: 200px; }
 .add-field--sm { width: 140px; }
-.add-field--qty { width: 120px; }
-.add-field-remark { width: 320px; }
+.add-field--bill { width: 184px; }
+.add-field--dept { width: 132px; }
+.add-field--staff { width: 120px; }
+.add-field--pack { width: 128px; }
+.add-field--qty { width: 72px; }
+.add-field-remark { width: 140px; }
+.add-form-grid :deep(.add-field--bill.el-input),
+.add-form-grid :deep(.add-field--bill.el-select) { width: 184px; }
+.add-form-grid :deep(.add-field--dept.el-select) { width: 132px; }
+.add-form-grid :deep(.add-field--staff.el-select) { width: 120px; }
+.add-form-grid :deep(.add-field--pack.el-input) { width: 128px; }
+.add-form-grid :deep(.add-field--qty.el-input-number) { width: 72px; }
+.add-form-grid :deep(.add-field-remark.el-input) { width: 140px; }
+.add-form-grid--row :deep(.add-field--emph .el-select__selected-item:not(.is-transparent)),
+.add-form-grid--row :deep(.add-field--emph .el-select__placeholder:not(.is-transparent)),
+.add-form-grid--row :deep(.add-field--emph .el-input__inner),
+.add-form-grid--row :deep(.add-field--emph.el-input-number .el-input__inner),
+.add-form-grid--row :deep(.add-field--emph.el-input-number.is-disabled .el-input__inner) {
+  color: #f56c6c;
+  -webkit-text-fill-color: #f56c6c;
+}
+.add-form-grid--row :deep(.add-field--emph .el-select__placeholder.is-transparent) {
+  color: var(--el-text-color-placeholder);
+  -webkit-text-fill-color: var(--el-text-color-placeholder);
+}
 .bill-status-tag {
-  min-width: 72px;
+  min-width: 64px;
   justify-content: center;
   height: 32px;
   line-height: 30px;
@@ -4033,6 +4508,9 @@ async function submit() {
   justify-content: center;
   gap: 12px;
   width: 100%;
+  min-height: 32px;
+  padding: 0;
+  margin: 0;
 }
 .pack-cfg-body {
   flex: 1;
@@ -4056,10 +4534,182 @@ async function submit() {
   width: 420px;
 }
 .pack-cfg-tree-pane--bill {
-  /* 列宽合计约 558 + gap/内边距，避免表头与行错位 */
-  width: 590px;
-  flex: 0 0 590px;
-  max-width: 62%;
+  /* 列宽 + 列间距，右侧明细贴左 */
+  width: 572px;
+  flex: 0 0 572px;
+  max-width: 60%;
+}
+.pack-cfg-tree-pane--bill.pack-cfg-tree-pane--ext {
+  width: 608px;
+  flex: 0 0 608px;
+}
+.bill-pack-image-box {
+  flex: 0 0 50%;
+  height: 50%;
+  min-height: 50%;
+  max-height: 50%;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #e6eaf0;
+  background: #fff;
+}
+.bill-pack-image-hd {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #eef4ff;
+  color: #1f2a37;
+  font-size: 12px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+.bill-pack-image-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #64748b;
+  font-weight: 500;
+}
+.bill-pack-image-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f7fbfc;
+}
+.bill-pack-image-img {
+  max-width: calc(100% - 64px);
+  max-height: calc(100% - 12px);
+  object-fit: contain;
+  object-position: center;
+  cursor: zoom-in;
+}
+.bill-pack-image-empty {
+  color: #94a3b8;
+  font-size: 12px;
+}
+.bill-pack-image-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border: 1px solid #d0d7dc;
+  border-radius: 50%;
+  background: #fff;
+  color: #334155;
+  font-size: 18px;
+  line-height: 22px;
+  cursor: pointer;
+  z-index: 2;
+}
+.bill-pack-image-nav--prev { left: 8px; }
+.bill-pack-image-nav--next { right: 8px; }
+.bill-pack-image-nav:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+.bill-pack-image-count {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  font-size: 12px;
+}
+.recycle-panel :deep(.recycle-preview-modal .el-overlay-dialog) {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  box-sizing: border-box;
+}
+.recycle-panel :deep(.instrument-preview-dialog.el-dialog) {
+  width: 720px !important;
+  max-width: calc(100% - 32px) !important;
+  margin: 0 !important;
+  height: auto !important;
+}
+.recycle-panel :deep(.instrument-preview-dialog .el-dialog__header) {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.recycle-panel :deep(.instrument-preview-dialog .el-dialog__body) {
+  min-height: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px !important;
+}
+.recycle-panel :deep(.instrument-preview-dialog .el-dialog__footer) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px !important;
+  border-top: 1px solid #e6eaf0;
+}
+.instrument-preview-stage {
+  position: relative;
+  width: 100%;
+  height: 500px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.instrument-preview-img {
+  width: calc(100% - 88px);
+  height: 480px;
+  border: 1px solid #e5eef1;
+  border-radius: 8px;
+  background: #f7fbfc;
+  overflow: hidden;
+}
+.instrument-preview-img :deep(.el-image__inner) {
+  object-fit: contain;
+  object-position: center;
+}
+.instrument-preview-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: 1px solid #d0d7dc;
+  border-radius: 50%;
+  background: #fff;
+  color: #334155;
+  font-size: 24px;
+  line-height: 32px;
+  cursor: pointer;
+  z-index: 2;
+}
+.instrument-preview-nav--prev { left: 4px; }
+.instrument-preview-nav--next { right: 4px; }
+.instrument-preview-nav:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+.instrument-preview-count {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  font-size: 12px;
 }
 .bill-detail-body {
   flex: 1;
@@ -4101,6 +4751,29 @@ async function submit() {
 }
 .bill-detail-body .add-draft-table :deep(.el-table__header-wrapper th) {
   height: 40px;
+}
+.bill-detail-body .add-draft-table :deep(td.el-table-fixed-column--right) {
+  background: #fff;
+}
+.bill-detail-body .add-draft-table :deep(th.el-table-fixed-column--right) {
+  background: #d6e4ff !important;
+}
+.bill-detail-body .add-draft-table :deep(.el-table__body tr:hover > td.el-table-fixed-column--right),
+.bill-detail-body .add-draft-table :deep(.el-table__body tr.hover-row > td.el-table-fixed-column--right),
+.bill-detail-body .add-draft-table :deep(.el-table__body tr.current-row > td.el-table-fixed-column--right) {
+  background: #d6eaff !important;
+}
+/* 仅加粗右侧明细底部横向滚动条，纵向保持当前宽度 */
+.bill-detail-body .pack-cfg-main :deep(.el-scrollbar__bar.is-horizontal) {
+  height: 14px !important;
+  opacity: 1 !important;
+}
+.bill-detail-body .pack-cfg-main :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb) {
+  border-radius: 7px;
+}
+.bill-detail-body .pack-cfg-main :deep(.el-scrollbar__wrap)::-webkit-scrollbar,
+.bill-detail-body .pack-cfg-main :deep(.el-table__body-wrapper)::-webkit-scrollbar {
+  height: 14px;
 }
 .pack-cfg-tree-pane--bill :deep(.el-tree-node__expand-icon) {
   display: none;
@@ -4157,8 +4830,8 @@ async function submit() {
   min-width: 0;
 }
 .pack-cfg-tree-pane--bill .pack-cfg-tree-col--name {
-  width: 110px;
-  flex: 0 0 110px;
+  width: 88px;
+  flex: 0 0 88px;
 }
 .pack-cfg-tree-col--qty {
   width: 44px;
@@ -4208,12 +4881,38 @@ async function submit() {
   align-items: center;
   justify-content: center;
 }
+.pack-cfg-tree-col--flag {
+  width: 40px;
+  flex: 0 0 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.pack-cfg-tree-pane--bill :deep(.add-flag-check .el-checkbox__label) {
+  display: none;
+}
+.pack-cfg-tree-pane--bill :deep(.add-flag-check.is-checked .el-checkbox__inner) {
+  background-color: #f56c6c;
+  border-color: #f56c6c;
+}
+.pack-cfg-tree-pane--bill :deep(.add-flag-check.is-checked .el-checkbox__input.is-checked .el-checkbox__inner::after) {
+  border-color: #fff;
+}
 .pack-cfg-tree-col--op {
   width: 100px;
   flex: 0 0 100px;
   overflow: visible;
   text-align: center;
   white-space: nowrap;
+}
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--op {
+  width: 48px;
+  flex: 0 0 48px;
+}
+.pack-cfg-tree-pane--bill.pack-cfg-tree-pane--ext .pack-cfg-tree-col--op {
+  width: 84px;
+  flex: 0 0 84px;
 }
 .pack-cfg-tree-hd .pack-cfg-tree-col--op {
   text-align: center;
@@ -4231,7 +4930,16 @@ async function submit() {
   justify-content: flex-start;
   width: 100%;
   box-sizing: border-box;
-  gap: 2px;
+  gap: 6px;
+}
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--flag,
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--code,
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--qty,
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--cat,
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--dept,
+.pack-cfg-tree-pane--bill .pack-cfg-tree-col--op {
+  padding: 0 2px;
+  box-sizing: border-box;
 }
 .muted-op {
   color: #94a3b8;

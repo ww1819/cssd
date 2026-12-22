@@ -10,7 +10,7 @@ http.interceptors.request.use((cfg) => {
 http.interceptors.response.use((res) => {
   const body = res.data
   if (body && typeof body.code === 'number' && body.code !== 0) {
-    ElMessage.error(body.message || '请求失败')
+    if (!res?.config?.silent) ElMessage.error(body.message || '请求失败')
     return Promise.reject(body)
   }
   return body

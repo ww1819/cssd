@@ -69,6 +69,34 @@ public class OrgScope {
         }
     }
 
+    /** 列表查询：机构账号强制本机构；平台账号不过滤 */
+    public void applyListFilter(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<?> w) {
+        String scope = currentOrgId();
+        if (scope != null) {
+            w.eq("org_id", scope);
+        }
+    }
+
+    /**
+     * 写入用机构 id：机构账号强制本机构；平台账号可用业务归属（科室/模板/设备）推断。
+     */
+    public String writeOrgId(String fallbackOrgId) {
+        String scope = currentOrgId();
+        if (scope != null && !scope.isBlank()) {
+            return scope;
+        }
+        if (fallbackOrgId != null && !fallbackOrgId.isBlank()) {
+            return fallbackOrgId;
+        }
+        return null;
+    }
+
+    public String orgCodeOf(String orgId) {
+        if (orgId == null || orgId.isBlank()) return currentOrgCode();
+        CssdCampus c = campusMapper.selectById(orgId);
+        return c == null ? currentOrgCode() : c.getCampusCode();
+    }
+
     private String resolveOrgId(String staffNo, String orgCode) {
         String code = orgCode;
         if ((code == null || code.isBlank()) && staffNo != null) {

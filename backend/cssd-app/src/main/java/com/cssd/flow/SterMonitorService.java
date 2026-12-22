@@ -67,8 +67,12 @@ public class SterMonitorService {
         if (device == null || Integer.valueOf(0).equals(device.getIsActive())) {
             throw new BizException("灭菌器不可用");
         }
+        support.requireOrg(device.getOrgId());
         CssdSterLoad load = new CssdSterLoad();
         load.setId(support.id());
+        String loadOrgId = support.writeOrgId(device.getOrgId());
+        load.setOrgId(loadOrgId);
+        load.setOrgCode(support.orgCodeOf(loadOrgId));
         load.setLoadNo(support.billNo("MJ"));
         load.setLoadStatus("draft");
         load.setDeviceId(device.getId());
@@ -99,11 +103,13 @@ public class SterMonitorService {
         if (load == null || !"draft".equals(load.getLoadStatus())) {
             throw new BizException("仅草稿锅次可装载");
         }
+        support.requireOrg(load.getOrgId());
         CssdPackInstance inst = instanceMapper.selectOne(new LambdaQueryWrapper<CssdPackInstance>()
                 .eq(CssdPackInstance::getBarcode, barcode));
         if (inst == null) {
             throw new BizException("包不存在");
         }
+        support.requireOrg(inst.getOrgId());
         if (!"loan".equals(inst.getPackCategory())) {
             support.requireStatus(inst, "checked");
         } else if (!"checked".equals(inst.getStatus()) && !"packed".equals(inst.getStatus())) {
@@ -237,8 +243,12 @@ public class SterMonitorService {
         if (device == null) {
             throw new BizException("设备不存在");
         }
+        support.requireOrg(device.getOrgId());
         CssdMonitor m = new CssdMonitor();
         m.setId(support.id());
+        String monitorOrgId = support.writeOrgId(device.getOrgId());
+        m.setOrgId(monitorOrgId);
+        m.setOrgCode(support.orgCodeOf(monitorOrgId));
         m.setMonitorNo(support.billNo("JC"));
         m.setMonitorKind(str(body.get("monitorKind")));
         m.setMonitorStatus("submitted");
@@ -352,6 +362,9 @@ public class SterMonitorService {
         LocalDate since = lastBioPassDate(load.getDeviceId(), monitor.getMonitorDate());
         CssdRecall recall = new CssdRecall();
         recall.setId(support.id());
+        String recallOrgId = support.writeOrgId(load.getOrgId());
+        recall.setOrgId(recallOrgId);
+        recall.setOrgCode(support.orgCodeOf(recallOrgId));
         recall.setRecallNo(support.billNo("ZH"));
         recall.setRecallStatus("submitted");
         recall.setRecallReason("bio_fail");

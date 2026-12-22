@@ -248,7 +248,7 @@ import {
   OfficeBuilding, FirstAidKit, Search, Bell, Setting,
   Share, Collection, User, HomeFilled, Close, ArrowDown,
   Fold, Expand, MoreFilled, SwitchButton, Select, FolderOpened,
-  Warning, Coin, DataAnalysis, Key, Tools
+  Warning, Coin, DataAnalysis, Key, Tools, Cpu
 } from '@element-plus/icons-vue'
 import { THEMES, applyTheme, getThemeId } from '../theme'
 
@@ -352,7 +352,7 @@ const mdTitles = {
   manufacturers: '生产厂家维护',
   instruments: '器械基础档案',
   templates: '器械包档案',
-  devices: '设备维护',
+  devices: '设备台账',
   units: '单位维护',
   'sys-config': '系统配置'
 }
@@ -455,6 +455,22 @@ const allMenus = [
       }
     ]
   },
+  {
+    path: '/device-mgmt',
+    label: '设备管理',
+    icon: Cpu,
+    authId: 'device-mgmt',
+    groups: [
+      {
+        title: '设备管理',
+        icon: Cpu,
+        authId: 'device-mgmt',
+        items: [
+          { label: '设备台账', path: '/md', tab: 'devices', authId: 'md-devices' }
+        ]
+      }
+    ]
+  },
   { path: '/adverse', label: '不良事件处理', icon: Warning, authId: 'adverse' },
   { path: '/cost', label: '成本核算管理', icon: Coin, authId: 'cost' },
   { path: '/report', label: '报表统计管理', icon: DataAnalysis, authId: 'report' },
@@ -498,7 +514,6 @@ const allMenus = [
           { label: '生产厂家维护', tab: 'manufacturers', authId: 'md-manufacturers' },
           { label: '器械基础档案', tab: 'instruments', authId: 'md-instruments' },
           { label: '器械包档案', tab: 'templates', authId: 'md-templates' },
-          { label: '设备维护', tab: 'devices', authId: 'md-devices' },
           { label: '单位维护', tab: 'units', authId: 'md-units' }
         ]
       },
@@ -675,9 +690,17 @@ function goHome() {
   router.push('/station')
 }
 
+function isDeviceLedgerRoute() {
+  return route.path === '/md' && (route.query.tab || '') === 'devices'
+}
 function isActive(item) {
   if (item.path === '/supply') return supplyPaths.includes(route.path)
   if (item.path === '/dept-mgmt') return deptPaths.includes(route.path)
+  if (item.path === '/device-mgmt') return isDeviceLedgerRoute()
+  if (item.path === '/md') {
+    if (isDeviceLedgerRoute()) return false
+    return route.path === '/md' || route.path.startsWith('/md/')
+  }
   if (item.groups) return route.path === item.path || route.path.startsWith(item.path + '/')
   return route.path === item.path || route.path.startsWith(item.path + '/')
 }

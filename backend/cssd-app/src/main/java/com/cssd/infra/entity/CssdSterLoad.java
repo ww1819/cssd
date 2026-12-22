@@ -10,6 +10,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_ster_load", schema = "cssd")
 public class CssdSterLoad extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String loadNo;
     private String loadStatus;
     private String deviceId;

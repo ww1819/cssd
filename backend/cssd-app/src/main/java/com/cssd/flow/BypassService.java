@@ -56,12 +56,16 @@ public class BypassService {
         if (tpl == null || !"loan".equals(tpl.getPackCategory())) {
             throw new BizException("须选择寄消包模板");
         }
+        support.requireOrg(tpl.getOrgId());
         CssdStaff loaner = staffMapper.selectById(String.valueOf(body.get("loanStaffId")));
         if (loaner == null) {
             throw new BizException("寄消人必填");
         }
         CssdPackInstance inst = new CssdPackInstance();
         inst.setId(support.id());
+        String loanOrgId = support.writeOrgId(tpl.getOrgId());
+        inst.setOrgId(loanOrgId);
+        inst.setOrgCode(support.orgCodeOf(loanOrgId));
         inst.setBarcode("L" + support.billNo("PK").substring(2));
         inst.setLabelCarrier("qr");
         inst.setTemplateId(tpl.getId());
@@ -98,8 +102,12 @@ public class BypassService {
         if (tpl == null || !"external".equals(tpl.getPackCategory())) {
             throw new BizException("须选择外来器械模板");
         }
+        support.requireOrg(tpl.getOrgId());
         CssdPackInstance inst = new CssdPackInstance();
         inst.setId(support.id());
+        String extOrgId = support.writeOrgId(tpl.getOrgId());
+        inst.setOrgId(extOrgId);
+        inst.setOrgCode(support.orgCodeOf(extOrgId));
         inst.setBarcode("E" + support.billNo("PK").substring(2));
         inst.setLabelCarrier("qr");
         inst.setTemplateId(tpl.getId());
@@ -147,6 +155,7 @@ public class BypassService {
         if (lot == null) {
             throw new BizException("批次不存在");
         }
+        support.requireOrg(lot.getOrgId());
         String kind = str(body.getOrDefault("ioKind", "in"));
         int qty = body.get("qty") instanceof Number n ? n.intValue() : 1;
         if ("out".equals(kind)) {
@@ -166,6 +175,9 @@ public class BypassService {
         lotMapper.updateById(lot);
         CssdOnceIo io = new CssdOnceIo();
         io.setId(support.id());
+        String ioOrgId = support.writeOrgId(lot.getOrgId());
+        io.setOrgId(ioOrgId);
+        io.setOrgCode(support.orgCodeOf(ioOrgId));
         io.setIoNo(support.billNo("YC"));
         io.setIoKind(kind);
         io.setIoStatus("submitted");

@@ -10,6 +10,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_pack_instance", schema = "cssd")
 public class CssdPackInstance extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String barcode;
     private String labelCarrier;
     private String templateId;

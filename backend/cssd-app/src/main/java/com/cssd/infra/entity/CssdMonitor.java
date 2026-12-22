@@ -10,6 +10,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_monitor", schema = "cssd")
 public class CssdMonitor extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String monitorNo;
     private String monitorKind;
     private String monitorStatus;

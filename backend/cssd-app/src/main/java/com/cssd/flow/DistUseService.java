@@ -82,6 +82,9 @@ public class DistUseService {
         CssdDept dept = support.dept(String.valueOf(body.get("deptId")));
         CssdApplyBill bill = new CssdApplyBill();
         bill.setId(support.id());
+        String applyOrgId = support.writeOrgId(support.resolveDeptOrgId(dept.getCampusId()));
+        bill.setOrgId(applyOrgId);
+        bill.setOrgCode(support.orgCodeOf(applyOrgId));
         bill.setBillNo(support.billNo("SL"));
         bill.setBillStatus("submitted");
         bill.setDeptId(dept.getId());
@@ -123,8 +126,12 @@ public class DistUseService {
         if (apply == null || !List.of("submitted", "partial").contains(apply.getBillStatus())) {
             throw new BizException("发放必须挂已提交申领");
         }
+        support.requireOrg(apply.getOrgId());
         CssdDistBill dist = new CssdDistBill();
         dist.setId(support.id());
+        String distOrgId = support.writeOrgId(apply.getOrgId());
+        dist.setOrgId(distOrgId);
+        dist.setOrgCode(support.orgCodeOf(distOrgId));
         dist.setBillNo(support.billNo("FF"));
         dist.setBillStatus("submitted");
         dist.setDistMode(str(body.getOrDefault("distMode", "direct")));
@@ -250,6 +257,9 @@ public class DistUseService {
         }
         CssdUseCheck chk = new CssdUseCheck();
         chk.setId(support.id());
+        String preOrgId = support.writeOrgId(firstInstanceOrgId(barcodes));
+        chk.setOrgId(preOrgId);
+        chk.setOrgCode(support.orgCodeOf(preOrgId));
         chk.setCheckNo(support.billNo("HZ"));
         chk.setCheckKind("pre");
         chk.setCheckStatus("submitted");
@@ -340,8 +350,12 @@ public class DistUseService {
     @Transactional
     public CssdUseCheck postCheck(Map<String, Object> body) {
         LoginUser user = support.user();
+        List<String> barcodes = (List<String>) body.get("barcodes");
         CssdUseCheck chk = new CssdUseCheck();
         chk.setId(support.id());
+        String postOrgId = support.writeOrgId(firstInstanceOrgId(barcodes));
+        chk.setOrgId(postOrgId);
+        chk.setOrgCode(support.orgCodeOf(postOrgId));
         chk.setCheckNo(support.billNo("HZ"));
         chk.setCheckKind("post");
         chk.setCheckStatus("submitted");
@@ -350,7 +364,6 @@ public class DistUseService {
         chk.setCheckerName(user.getStaffName());
         chk.setCheckedAt(support.now());
         useCheckMapper.insert(chk);
-        List<String> barcodes = (List<String>) body.get("barcodes");
         int line = 1;
         for (String barcode : barcodes) {
             CssdPackInstance inst = instanceMapper.selectOne(new LambdaQueryWrapper<CssdPackInstance>()
@@ -463,6 +476,16 @@ public class DistUseService {
         } catch (Exception ignored) {
             // unique idempotency: treat as already synced
         }
+    }
+
+    private String firstInstanceOrgId(List<String> barcodes) {
+        if (barcodes == null || barcodes.isEmpty()) return null;
+        CssdPackInstance inst = instanceMapper.selectOne(new LambdaQueryWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getBarcode, barcodes.get(0))
+                .last("limit 1"));
+        if (inst == null) return null;
+        support.requireOrg(inst.getOrgId());
+        return inst.getOrgId();
     }
 
     private boolean isTest(String cat) {

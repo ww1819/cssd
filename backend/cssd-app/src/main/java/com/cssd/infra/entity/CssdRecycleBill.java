@@ -9,6 +9,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_recycle_bill", schema = "cssd")
 public class CssdRecycleBill extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String billNo;
     private String billStatus;
     private String deptId;

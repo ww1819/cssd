@@ -86,7 +86,10 @@
           </template>
           <div class="add-dialog-main">
             <div class="add-search-box">
-              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
+              <el-form :inline="true" label-width="96px" class="add-form-grid" @submit.prevent>
+                <el-form-item label="单号">
+                  <el-input v-model="form.batchNo" disabled placeholder="保存后自动生成" class="add-field add-field--bill" />
+                </el-form-item>
                 <el-form-item label="开始时间">
                   <el-date-picker
                     v-model="form.startTime"
@@ -105,8 +108,8 @@
                     class="add-field add-field--datetime"
                   />
                 </el-form-item>
-                <el-form-item label="清洗架">
-                  <el-select v-model="form.deviceId" filterable placeholder="请选择清洗架" class="add-field" @change="onDeviceChange">
+                <el-form-item label="清洗设备">
+                  <el-select v-model="form.deviceId" filterable placeholder="请选择清洗设备" class="add-field" @change="onDeviceChange">
                     <el-option
                       v-for="d in devices"
                       :key="d.id"
@@ -115,11 +118,8 @@
                     />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="消毒包">
-                  <el-input v-model="form.sterilePack" clearable placeholder="消毒包" class="add-field" />
-                </el-form-item>
-                <el-form-item label="程序">
-                  <el-select v-model="form.programId" filterable placeholder="请选择程序" class="add-field">
+                <el-form-item label="清洗程序">
+                  <el-select v-model="form.programId" filterable placeholder="请选择清洗程序" class="add-field">
                     <el-option
                       v-for="p in programs"
                       :key="p.id"
@@ -127,6 +127,41 @@
                       :value="p.id"
                     />
                   </el-select>
+                </el-form-item>
+                <el-form-item label="清洗方式">
+                  <el-select v-model="form.washMode" placeholder="请选择清洗方式" class="add-field">
+                    <el-option label="机洗" value="machine" />
+                    <el-option label="手工" value="hand" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="清洗执行人">
+                  <el-select v-model="form.operatorId" filterable clearable placeholder="请选择清洗执行人" class="add-field">
+                    <el-option
+                      v-for="s in staffs"
+                      :key="s.id"
+                      :label="s.staffName"
+                      :value="s.id"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="复核人">
+                  <el-select v-model="form.checkerId" filterable clearable placeholder="请选择复核人" class="add-field">
+                    <el-option
+                      v-for="s in staffs"
+                      :key="s.id"
+                      :label="s.staffName"
+                      :value="s.id"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="清洗结果">
+                  <el-select v-model="form.checkResult" clearable placeholder="请选择清洗结果" class="add-field">
+                    <el-option label="合格" value="pass" />
+                    <el-option label="不合格" value="fail" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="消毒包">
+                  <el-input v-model="form.sterilePack" clearable placeholder="消毒包" class="add-field" />
                 </el-form-item>
                 <el-form-item label="备注" class="add-form-remark">
                   <el-input v-model="form.remark" clearable placeholder="备注" class="add-field-remark" />
@@ -537,6 +572,7 @@ watch(
 const washPanelRef = ref(null)
 const devices = ref([])
 const programs = ref([])
+const staffs = ref([])
 const list = ref([])
 const listLoading = ref(false)
 const selected = ref([])
@@ -566,11 +602,16 @@ const linkedPacks = ref([])
 const linkedActiveId = ref('')
 const linkedTableRef = ref(null)
 const form = ref({
+  batchNo: '',
   startTime: '',
   endTime: '',
   deviceId: '',
   sterilePack: '',
   programId: '',
+  washMode: 'machine',
+  operatorId: '',
+  checkerId: '',
+  checkResult: '',
   remark: ''
 })
 const linkedActivePack = computed(() =>
@@ -811,6 +852,22 @@ async function reload() {
   }
 }
 
+function isWashLedgerDevice(d) {
+  if (!d || d.isActive === 0) return false
+  if (String(d.deviceStatus || '').trim() !== '在用') return false
+  const kind = String(d.deviceKind || '').toLowerCase()
+  const type = String(d.deviceType || '')
+  const name = String(d.deviceName || '')
+  return kind === 'washer' || type.includes('清洗') || name.includes('清洗')
+}
+async function loadWashDevices() {
+  try {
+    const records = (await http.get('/md/devices', { params: { page: 1, size: 500 } })).data.records || []
+    devices.value = records.filter(isWashLedgerDevice)
+  } catch {
+    devices.value = []
+  }
+}
 async function loadPrograms(deviceId) {
   if (!deviceId) {
     programs.value = []
@@ -863,18 +920,41 @@ function mapTemplateProduct(row) {
   }
 }
 
-function openCreateDialog() {
+function currentStaffId() {
+  try {
+    return JSON.parse(localStorage.getItem('cssd_staff') || '{}')?.id || ''
+  } catch {
+    return ''
+  }
+}
+async function allocWashBillNo() {
+  try {
+    const res = await http.get('/wash/next-bill-no', { silent: true })
+    const no = res?.data
+    if (no && typeof no === 'string') return no
+    if (no != null && typeof no !== 'object') return String(no)
+  } catch { /* 后端未重启时先空着，保存时再生成 */ }
+  return ''
+}
+async function openCreateDialog() {
+  await loadWashDevices()
   form.value = {
+    batchNo: '',
     startTime: '',
     endTime: '',
     deviceId: devices.value[0]?.id || '',
     sterilePack: '',
     programId: '',
+    washMode: 'machine',
+    operatorId: currentStaffId(),
+    checkerId: '',
+    checkResult: '',
     remark: ''
   }
   linkedPacks.value = []
   linkedActiveId.value = ''
   createVisible.value = true
+  form.value.batchNo = await allocWashBillNo()
   if (form.value.deviceId) {
     loadPrograms(form.value.deviceId).then(() => {
       form.value.programId = programs.value[0]?.id || ''
@@ -938,7 +1018,7 @@ async function buildRecycleBillCandidate(bill, tplCache) {
     if (templateId) {
       if (!tplCache.has(templateId)) {
         try {
-          const res = await http.get(`/md/templates/${templateId}`)
+          const res = await http.get(`/md/templates/${templateId}`, { silent: true })
           tplCache.set(templateId, {
             tpl: res?.data?.template || {},
             items: (res?.data?.items || []).map(mapTemplateProduct)
@@ -1041,13 +1121,15 @@ function confirmRefBills() {
 }
 
 async function saveBatch(mode = 'machine') {
-  const washMode = mode === 'hand' || mode === 'manual' ? 'hand' : 'machine'
+  const washMode = mode === 'hand' || mode === 'manual'
+    ? 'hand'
+    : (form.value.washMode === 'hand' ? 'hand' : 'machine')
   if (!form.value.deviceId) {
-    ElMessage.warning('请选择清洗架')
+    ElMessage.warning('请选择清洗设备')
     return
   }
   if (washMode === 'machine' && !form.value.programId) {
-    ElMessage.warning('请选择程序')
+    ElMessage.warning('请选择清洗程序')
     return
   }
   if (form.value.startTime && form.value.endTime && form.value.startTime > form.value.endTime) {
@@ -1069,11 +1151,15 @@ async function saveBatch(mode = 'machine') {
     if (form.value.sterilePack) remarkParts.push(`消毒包:${form.value.sterilePack}`)
     if (form.value.remark) remarkParts.push(form.value.remark)
     await http.post('/wash', {
+      batchNo: form.value.batchNo || null,
       washMode,
       deviceId: form.value.deviceId,
       programId: form.value.programId || null,
       startTime: form.value.startTime || null,
       endTime: form.value.endTime || null,
+      operatorId: form.value.operatorId || null,
+      checkerId: form.value.checkerId || null,
+      checkResult: form.value.checkResult || null,
       sterilePack: form.value.sterilePack || '',
       remark: remarkParts.join('；') || '',
       recycleItemIds: ids
@@ -1147,14 +1233,15 @@ async function startSelectedDrafts() {
 }
 
 onMounted(async () => {
-  try {
-    const records = (await http.get('/md/devices', { params: { size: 50 } })).data.records || []
-    devices.value = records.filter((d) => d.deviceKind === 'washer')
-  } catch {
-    devices.value = []
-  }
+  await loadWashDevices()
   if (devices.value[0]?.id) {
     await loadPrograms(devices.value[0].id)
+  }
+  try {
+    staffs.value = ((await http.get('/md/staffs', { params: { size: 200 } })).data.records || [])
+      .filter((s) => s.isActive !== 0)
+  } catch {
+    staffs.value = []
   }
   await reload()
 })
@@ -1316,6 +1403,7 @@ watch(active, (tab) => {
   margin: 3px 8px 3px 0;
 }
 .add-field { width: 200px; }
+.add-field--bill { width: 180px; }
 .add-field--sm { width: 140px; }
 .add-field--datetime { width: 200px; }
 .add-form-grid :deep(.add-field--datetime.el-date-editor) {

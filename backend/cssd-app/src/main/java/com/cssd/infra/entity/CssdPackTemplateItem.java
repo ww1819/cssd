@@ -41,4 +41,7 @@ public class CssdPackTemplateItem extends BaseEntity {
     private String packRequirement;
     @TableField(exist = false)
     private String washMethod;
+    /** 展示用：器械基础档案图片 JSON，不落库 */
+    @TableField(exist = false)
+    private String instrumentImages;
 }

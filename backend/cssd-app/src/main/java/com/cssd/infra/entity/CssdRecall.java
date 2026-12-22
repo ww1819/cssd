@@ -9,6 +9,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_recall", schema = "cssd")
 public class CssdRecall extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String recallNo;
     private String recallStatus;
     private String recallReason;

@@ -10,6 +10,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_once_io", schema = "cssd")
 public class CssdOnceIo extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String ioNo;
     private String ioKind;
     private String ioStatus;

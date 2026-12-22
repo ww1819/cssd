@@ -33,6 +33,7 @@ public class CssdPackTemplate extends BaseEntity {
     private Integer needStore;
     private Integer needRecycle;
     private Integer isImplant;
+    /** 包图片 JSON[{name,dataUrl}] */
     private String imageUrl;
     private String checkImageUrl;
     private String sterMethod;

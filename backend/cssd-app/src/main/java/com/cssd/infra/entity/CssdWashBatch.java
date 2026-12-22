@@ -9,6 +9,8 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "cssd_wash_batch", schema = "cssd")
 public class CssdWashBatch extends BaseEntity {
+    private String orgId;
+    private String orgCode;
     private String batchNo;
     private String washMode;
     private String templateWashMode;
