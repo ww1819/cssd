@@ -38,6 +38,11 @@ public class CssdPackInstance extends BaseEntity {
     private String packerNo;
     private String packerName;
     private OffsetDateTime packedAt;
+    private String reviewerId;
+    private String reviewerNo;
+    private String reviewerName;
+    private java.math.BigDecimal packWeightKg;
+    private String packResult;
     private String checkerId;
     private String checkerNo;
     private String checkerName;

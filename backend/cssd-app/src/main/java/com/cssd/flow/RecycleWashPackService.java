@@ -9,6 +9,7 @@ import com.cssd.infra.entity.CssdDevice;
 import com.cssd.infra.entity.CssdDeviceProgram;
 import com.cssd.infra.entity.CssdPackInstance;
 import com.cssd.infra.entity.CssdPackInstanceItem;
+import com.cssd.infra.entity.CssdPackMaterial;
 import com.cssd.infra.entity.CssdPackTemplate;
 import com.cssd.infra.entity.CssdPackTemplateItem;
 import com.cssd.infra.entity.CssdRecycleBill;
@@ -21,6 +22,7 @@ import com.cssd.infra.mapper.CssdDeviceMapper;
 import com.cssd.infra.mapper.CssdDeviceProgramMapper;
 import com.cssd.infra.mapper.CssdPackInstanceItemMapper;
 import com.cssd.infra.mapper.CssdPackInstanceMapper;
+import com.cssd.infra.mapper.CssdPackMaterialMapper;
 import com.cssd.infra.mapper.CssdPackTemplateItemMapper;
 import com.cssd.infra.mapper.CssdPackTemplateMapper;
 import com.cssd.infra.mapper.CssdRecycleBillMapper;
@@ -32,13 +34,19 @@ import com.cssd.security.LoginUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class RecycleWashPackService {
@@ -49,6 +57,7 @@ public class RecycleWashPackService {
     private final CssdPackInstanceItemMapper instanceItemMapper;
     private final CssdPackTemplateMapper templateMapper;
     private final CssdPackTemplateItemMapper templateItemMapper;
+    private final CssdPackMaterialMapper materialMapper;
     private final CssdBasketMapper basketMapper;
     private final CssdWashBatchMapper washBatchMapper;
     private final CssdWashItemMapper washItemMapper;
@@ -59,7 +68,8 @@ public class RecycleWashPackService {
     public RecycleWashPackService(FlowSupport support, CssdRecycleBillMapper recycleBillMapper,
                                   CssdRecycleItemMapper recycleItemMapper, CssdPackInstanceMapper instanceMapper,
                                   CssdPackInstanceItemMapper instanceItemMapper, CssdPackTemplateMapper templateMapper,
-                                  CssdPackTemplateItemMapper templateItemMapper, CssdBasketMapper basketMapper,
+                                  CssdPackTemplateItemMapper templateItemMapper, CssdPackMaterialMapper materialMapper,
+                                  CssdBasketMapper basketMapper,
                                   CssdWashBatchMapper washBatchMapper, CssdWashItemMapper washItemMapper,
                                   CssdDeviceMapper deviceMapper, CssdDeviceProgramMapper programMapper,
                                   CssdStaffMapper staffMapper) {
@@ -70,6 +80,7 @@ public class RecycleWashPackService {
         this.instanceItemMapper = instanceItemMapper;
         this.templateMapper = templateMapper;
         this.templateItemMapper = templateItemMapper;
+        this.materialMapper = materialMapper;
         this.basketMapper = basketMapper;
         this.washBatchMapper = washBatchMapper;
         this.washItemMapper = washItemMapper;
@@ -318,50 +329,14 @@ public class RecycleWashPackService {
         batch.setRemark(str(body.get("remark")));
         OffsetDateTime startedAt = parseDateTime(str(body.get("startTime")));
         OffsetDateTime finishedAt = parseDateTime(str(body.get("endTime")));
-        if (startedAt != null) {
-            batch.setStartedAt(startedAt);
-        }
-        if (finishedAt != null) {
-            batch.setFinishedAt(finishedAt);
-        }
+        requireWashTimes(startedAt, finishedAt);
+        batch.setStartedAt(startedAt);
+        batch.setFinishedAt(finishedAt);
         String orgId = support.writeOrgId(fallbackOrg);
         batch.setOrgId(orgId);
         batch.setOrgCode(support.orgCodeOf(orgId));
         washBatchMapper.insert(batch);
-        List<String> recycleItemIds = (List<String>) body.get("recycleItemIds");
-        if (recycleItemIds == null || recycleItemIds.isEmpty()) {
-            throw new BizException("请选择入洗回收明细");
-        }
-        int line = 1;
-        for (String rid : recycleItemIds) {
-            CssdRecycleItem ri = recycleItemMapper.selectById(rid);
-            if (ri == null) {
-                throw new BizException("回收明细不存在");
-            }
-            support.requireOrg(ri.getOrgId());
-            if (recycleItemReferenced(rid, null)) {
-                throw new BizException("回收单已被引用，不能重复引用：" + (ri.getBillNo() == null ? rid : ri.getBillNo()));
-            }
-            CssdWashItem wi = new CssdWashItem();
-            wi.setId(support.id());
-            wi.setOrgId(batch.getOrgId());
-            wi.setOrgCode(batch.getOrgCode());
-            wi.setBatchId(batch.getId());
-            wi.setBatchNo(batch.getBatchNo());
-            wi.setLineNo(line++);
-            wi.setBasketId(ri.getBasketId());
-            wi.setBasketCode(ri.getBasketCode());
-            wi.setBasketName(ri.getBasketName());
-            wi.setRecycleBillId(ri.getBillId());
-            wi.setRecycleBillNo(ri.getBillNo());
-            wi.setRecycleItemId(ri.getId());
-            wi.setInstanceId(ri.getInstanceId());
-            wi.setBarcode(ri.getBarcode());
-            wi.setTemplateId(ri.getTemplateId());
-            wi.setTemplateCode(ri.getTemplateCode());
-            wi.setTemplateName(ri.getTemplateName());
-            washItemMapper.insert(wi);
-        }
+        insertWashItems(batch, body, null);
         return batch;
     }
 
@@ -421,45 +396,15 @@ public class RecycleWashPackService {
             batch.setCheckedAt(null);
         }
         batch.setRemark(str(body.get("remark")));
-        batch.setStartedAt(parseDateTime(str(body.get("startTime"))));
-        batch.setFinishedAt(parseDateTime(str(body.get("endTime"))));
+        OffsetDateTime startedAt = parseDateTime(str(body.get("startTime")));
+        OffsetDateTime finishedAt = parseDateTime(str(body.get("endTime")));
+        requireWashTimes(startedAt, finishedAt);
+        batch.setStartedAt(startedAt);
+        batch.setFinishedAt(finishedAt);
         washBatchMapper.updateById(batch);
 
-        List<String> recycleItemIds = (List<String>) body.get("recycleItemIds");
-        if (recycleItemIds == null || recycleItemIds.isEmpty()) {
-            throw new BizException("请选择入洗回收明细");
-        }
         washItemMapper.delete(new LambdaQueryWrapper<CssdWashItem>().eq(CssdWashItem::getBatchId, id));
-        int line = 1;
-        for (String rid : recycleItemIds) {
-            CssdRecycleItem ri = recycleItemMapper.selectById(rid);
-            if (ri == null) {
-                throw new BizException("回收明细不存在");
-            }
-            support.requireOrg(ri.getOrgId());
-            if (recycleItemReferenced(rid, id)) {
-                throw new BizException("回收单已被引用，不能重复引用：" + (ri.getBillNo() == null ? rid : ri.getBillNo()));
-            }
-            CssdWashItem wi = new CssdWashItem();
-            wi.setId(support.id());
-            wi.setOrgId(batch.getOrgId());
-            wi.setOrgCode(batch.getOrgCode());
-            wi.setBatchId(batch.getId());
-            wi.setBatchNo(batch.getBatchNo());
-            wi.setLineNo(line++);
-            wi.setBasketId(ri.getBasketId());
-            wi.setBasketCode(ri.getBasketCode());
-            wi.setBasketName(ri.getBasketName());
-            wi.setRecycleBillId(ri.getBillId());
-            wi.setRecycleBillNo(ri.getBillNo());
-            wi.setRecycleItemId(ri.getId());
-            wi.setInstanceId(ri.getInstanceId());
-            wi.setBarcode(ri.getBarcode());
-            wi.setTemplateId(ri.getTemplateId());
-            wi.setTemplateCode(ri.getTemplateCode());
-            wi.setTemplateName(ri.getTemplateName());
-            washItemMapper.insert(wi);
-        }
+        insertWashItems(batch, body, id);
         return batch;
     }
 
@@ -552,10 +497,19 @@ public class RecycleWashPackService {
         body.put("washMode", old.getWashMode());
         body.put("deviceId", old.getDeviceId());
         body.put("programId", old.getProgramId());
-        List<String> ids = washItemMapper.selectList(new LambdaQueryWrapper<CssdWashItem>()
-                        .eq(CssdWashItem::getBatchId, id))
-                .stream().map(CssdWashItem::getRecycleItemId).toList();
+        List<CssdWashItem> oldItems = washItemMapper.selectList(new LambdaQueryWrapper<CssdWashItem>()
+                .eq(CssdWashItem::getBatchId, id));
+        List<String> ids = oldItems.stream()
+                .map(CssdWashItem::getRecycleItemId)
+                .filter(x -> x != null && !x.isBlank())
+                .toList();
+        List<String> templateIds = oldItems.stream()
+                .filter(x -> x.getRecycleItemId() == null || x.getRecycleItemId().isBlank())
+                .map(CssdWashItem::getTemplateId)
+                .filter(x -> x != null && !x.isBlank())
+                .toList();
         body.put("recycleItemIds", ids);
+        body.put("templateIds", templateIds);
         CssdWashBatch neu = saveWash(body);
         return startWash(neu.getId());
     }
@@ -571,23 +525,56 @@ public class RecycleWashPackService {
         if (Integer.valueOf(0).equals(tpl.getNeedPack())) {
             throw new BizException("该模板不走配包");
         }
-        String recycleItemId = str(body.get("recycleItemId"));
-        CssdRecycleItem ri = recycleItemMapper.selectById(recycleItemId);
-        if (ri == null) {
-            throw new BizException("必须指定来源回收明细");
+        CssdWashItem washItem = resolvePackWashItem(body);
+        CssdWashBatch washBatch = requireWashReadyForPack(washItem);
+        if (washItem.getTemplateId() != null && !washItem.getTemplateId().isBlank()
+                && !washItem.getTemplateId().equals(tpl.getId())) {
+            throw new BizException("清洗明细与所选器械包不一致");
         }
-        support.requireOrg(ri.getOrgId());
-        int remain = ri.getQty() - (ri.getPackedQty() == null ? 0 : ri.getPackedQty());
+        String recycleItemId = washItem.getRecycleItemId();
+        if (recycleItemId == null || recycleItemId.isBlank()) {
+            recycleItemId = str(body.get("recycleItemId"));
+        }
+        CssdRecycleItem ri = null;
+        if (recycleItemId != null && !recycleItemId.isBlank()) {
+            ri = recycleItemMapper.selectById(recycleItemId);
+            if (ri == null) {
+                throw new BizException("来源回收明细不存在");
+            }
+            support.requireOrg(ri.getOrgId());
+        }
+        int remain = packRemainQty(washItem, washBatch, ri);
         int qty = num(body.get("qty"), 1);
+        if (qty < 1) {
+            qty = 1;
+        }
         if (qty > remain) {
-            throw new BizException("超过回收剩余可配数量");
+            throw new BizException("超过剩余可配数量");
         }
-        if (Integer.valueOf(1).equals(tpl.getNeedWash()) && !washedPass(recycleItemId)) {
-            throw new BizException("来源回收明细须出现在检测合格的清洗批上");
+        List<CssdPackTemplateItem> tItems = templateItemMapper.selectList(
+                new LambdaQueryWrapper<CssdPackTemplateItem>().eq(CssdPackTemplateItem::getTemplateId, tpl.getId())
+                        .orderByAsc(CssdPackTemplateItem::getLineNo));
+        Map<String, Object> actual = body.get("actualQty") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+        PackRegisterSnapshot snap = resolvePackRegister(body, tpl, user);
+        CssdPackInstance last = null;
+        for (int i = 0; i < qty; i++) {
+            last = insertPackInstance(tpl, ri, washBatch, tItems, actual, snap);
         }
+        if (ri != null) {
+            ri.setPackedQty((ri.getPackedQty() == null ? 0 : ri.getPackedQty()) + qty);
+            recycleItemMapper.updateById(ri);
+        }
+        return last;
+    }
+
+    private CssdPackInstance insertPackInstance(CssdPackTemplate tpl, CssdRecycleItem ri, CssdWashBatch washBatch,
+                                                List<CssdPackTemplateItem> tItems, Map<String, Object> actual,
+                                                PackRegisterSnapshot snap) {
         CssdPackInstance inst = new CssdPackInstance();
         inst.setId(support.id());
-        String packOrgId = support.writeOrgId(tpl.getOrgId() != null ? tpl.getOrgId() : ri.getOrgId());
+        String fallbackOrg = ri != null && ri.getOrgId() != null ? ri.getOrgId()
+                : (washBatch != null ? washBatch.getOrgId() : null);
+        String packOrgId = support.writeOrgId(tpl.getOrgId() != null ? tpl.getOrgId() : fallbackOrg);
         inst.setOrgId(packOrgId);
         inst.setOrgCode(support.orgCodeOf(packOrgId));
         inst.setBarcode("P" + support.billNo("PK").substring(2));
@@ -597,10 +584,10 @@ public class RecycleWashPackService {
         inst.setTemplateName(tpl.getTemplateName());
         inst.setPackCategory(tpl.getPackCategory());
         inst.setStatus("packed");
-        inst.setMaterialId(tpl.getMaterialId());
-        inst.setMaterialCode(tpl.getMaterialCode());
-        inst.setMaterialName(tpl.getMaterialName());
-        inst.setShelfLifeDays(tpl.getShelfLifeDays());
+        inst.setMaterialId(snap.materialId);
+        inst.setMaterialCode(snap.materialCode);
+        inst.setMaterialName(snap.materialName);
+        inst.setShelfLifeDays(snap.shelfLifeDays != null ? snap.shelfLifeDays : tpl.getShelfLifeDays());
         inst.setIsImplant(tpl.getIsImplant());
         inst.setNeedWash(tpl.getNeedWash());
         inst.setWashMode(tpl.getWashMode());
@@ -608,23 +595,33 @@ public class RecycleWashPackService {
         inst.setNeedStore(tpl.getNeedStore());
         inst.setNeedRecycle(tpl.getNeedRecycle());
         inst.setSterMethod(tpl.getSterMethod());
-        inst.setUrgentFlag(ri.getUrgentFlag());
+        inst.setUrgentFlag(ri != null ? ri.getUrgentFlag() : 0);
         inst.setOwnerDeptId(tpl.getOwnerDeptId());
         inst.setOwnerDeptCode(tpl.getOwnerDeptCode());
         inst.setOwnerDeptName(tpl.getOwnerDeptName());
-        inst.setPackerId(user.getStaffId());
-        inst.setPackerNo(user.getStaffNo());
-        inst.setPackerName(user.getStaffName());
+        inst.setPackerId(snap.packerId);
+        inst.setPackerNo(snap.packerNo);
+        inst.setPackerName(snap.packerName);
         inst.setPackedAt(support.now());
-        inst.setRecycleBillId(ri.getBillId());
-        inst.setRecycleBillNo(ri.getBillNo());
-        inst.setRecycleItemId(ri.getId());
-        inst.setPrevInstanceId(ri.getInstanceId());
+        inst.setReviewerId(snap.reviewerId);
+        inst.setReviewerNo(snap.reviewerNo);
+        inst.setReviewerName(snap.reviewerName);
+        inst.setPackWeightKg(snap.packWeightKg);
+        inst.setPackResult(snap.packResult);
+        if (washBatch != null) {
+            inst.setWashBatchId(washBatch.getId());
+            inst.setWashBatchNo(washBatch.getBatchNo());
+        }
+        if (ri != null) {
+            inst.setRecycleBillId(ri.getBillId());
+            inst.setRecycleBillNo(ri.getBillNo());
+            inst.setRecycleItemId(ri.getId());
+            inst.setPrevInstanceId(ri.getInstanceId());
+        }
+        if (snap.remark != null && !snap.remark.isBlank()) {
+            inst.setRemark(snap.remark);
+        }
         instanceMapper.insert(inst);
-        List<CssdPackTemplateItem> tItems = templateItemMapper.selectList(
-                new LambdaQueryWrapper<CssdPackTemplateItem>().eq(CssdPackTemplateItem::getTemplateId, tpl.getId())
-                        .orderByAsc(CssdPackTemplateItem::getLineNo));
-        Map<String, Object> actual = body.get("actualQty") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         for (CssdPackTemplateItem ti : tItems) {
             CssdPackInstanceItem ii = new CssdPackInstanceItem();
             ii.setId(support.id());
@@ -641,9 +638,144 @@ public class RecycleWashPackService {
             ii.setActualQty(av == null ? ti.getQty() : num(av, ti.getQty()));
             instanceItemMapper.insert(ii);
         }
-        ri.setPackedQty((ri.getPackedQty() == null ? 0 : ri.getPackedQty()) + qty);
-        recycleItemMapper.updateById(ri);
         return inst;
+    }
+
+    public List<CssdPackInstanceItem> packItems(String instanceId) {
+        CssdPackInstance inst = instanceMapper.selectById(instanceId);
+        if (inst == null) {
+            throw new BizException("实例不存在");
+        }
+        support.requireOrg(inst.getOrgId());
+        return instanceItemMapper.selectList(new LambdaQueryWrapper<CssdPackInstanceItem>()
+                .eq(CssdPackInstanceItem::getInstanceId, instanceId)
+                .orderByAsc(CssdPackInstanceItem::getLineNo));
+    }
+
+    public List<Map<String, Object>> packableItems() {
+        QueryWrapper<CssdWashBatch> batchW = new QueryWrapper<CssdWashBatch>()
+                .eq("batch_status", "finished")
+                .eq("check_result", "pass")
+                .orderByDesc("finished_at")
+                .orderByDesc("created_at");
+        support.applyListFilter(batchW);
+        List<CssdWashBatch> batches = washBatchMapper.selectList(batchW);
+        if (batches.isEmpty()) {
+            return List.of();
+        }
+        Map<String, CssdWashBatch> batchMap = new LinkedHashMap<>();
+        List<String> batchIds = new ArrayList<>();
+        for (CssdWashBatch batch : batches) {
+            if (batch == null || batch.getId() == null || batch.getId().isBlank()) continue;
+            batchMap.put(batch.getId(), batch);
+            batchIds.add(batch.getId());
+        }
+        if (batchIds.isEmpty()) {
+            return List.of();
+        }
+        List<CssdWashItem> washItems = washItemMapper.selectList(new QueryWrapper<CssdWashItem>()
+                .in("batch_id", batchIds)
+                .orderByAsc("line_no"));
+        if (washItems.isEmpty()) {
+            return List.of();
+        }
+        Set<String> recycleItemIds = new HashSet<>();
+        Set<String> billIds = new HashSet<>();
+        Set<String> templateIds = new HashSet<>();
+        for (CssdWashItem wi : washItems) {
+            if (wi.getRecycleItemId() != null && !wi.getRecycleItemId().isBlank()) {
+                recycleItemIds.add(wi.getRecycleItemId());
+            }
+            if (wi.getRecycleBillId() != null && !wi.getRecycleBillId().isBlank()) {
+                billIds.add(wi.getRecycleBillId());
+            }
+            if (wi.getTemplateId() != null && !wi.getTemplateId().isBlank()) {
+                templateIds.add(wi.getTemplateId());
+            }
+        }
+        Map<String, CssdRecycleItem> recycleItems = new HashMap<>();
+        if (!recycleItemIds.isEmpty()) {
+            for (CssdRecycleItem it : recycleItemMapper.selectBatchIds(recycleItemIds)) {
+                if (it != null) recycleItems.put(it.getId(), it);
+            }
+        }
+        Map<String, CssdRecycleBill> bills = new HashMap<>();
+        if (!billIds.isEmpty()) {
+            for (CssdRecycleBill bill : recycleBillMapper.selectBatchIds(billIds)) {
+                if (bill != null) bills.put(bill.getId(), bill);
+            }
+        }
+        Map<String, CssdPackTemplate> tpls = new HashMap<>();
+        if (!templateIds.isEmpty()) {
+            for (CssdPackTemplate tpl : templateMapper.selectBatchIds(templateIds)) {
+                if (tpl != null) tpls.put(tpl.getId(), tpl);
+            }
+        }
+        Set<String> usedRecycleItems = new HashSet<>();
+        Map<String, Integer> manualRemain = new HashMap<>();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (CssdWashItem wi : washItems) {
+            CssdWashBatch batch = batchMap.get(wi.getBatchId());
+            if (batch == null) continue;
+            CssdPackTemplate tpl = tpls.get(wi.getTemplateId());
+            if (tpl == null || Integer.valueOf(0).equals(tpl.getIsActive()) || Integer.valueOf(0).equals(tpl.getNeedPack())) {
+                continue;
+            }
+            try {
+                support.requireOrg(batch.getOrgId());
+                support.requireOrg(tpl.getOrgId());
+                support.requireOrg(wi.getOrgId());
+            } catch (BizException ex) {
+                continue;
+            }
+            CssdRecycleItem it = wi.getRecycleItemId() == null ? null : recycleItems.get(wi.getRecycleItemId());
+            CssdRecycleBill bill = it == null ? null : bills.get(it.getBillId());
+            if (it != null && (bill == null)) {
+                bill = wi.getRecycleBillId() == null ? null : bills.get(wi.getRecycleBillId());
+            }
+            int remain;
+            if (it != null) {
+                if (!usedRecycleItems.add(it.getId())) continue;
+                remain = (it.getQty() == null ? 0 : it.getQty()) - (it.getPackedQty() == null ? 0 : it.getPackedQty());
+            } else {
+                String key = batch.getId() + "|" + tpl.getId();
+                remain = manualRemain.computeIfAbsent(key, k -> manualWashRemain(batch.getId(), tpl.getId()));
+                if (remain > 0) {
+                    manualRemain.put(key, remain - 1);
+                    remain = 1;
+                }
+            }
+            if (remain < 0) remain = 0;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", wi.getId());
+            row.put("washItemId", wi.getId());
+            row.put("washBatchId", batch.getId());
+            row.put("washBatchNo", batch.getBatchNo());
+            row.put("deviceName", batch.getDeviceName());
+            row.put("deviceNo", batch.getDeviceNo());
+            row.put("finishedAt", batch.getFinishedAt() != null ? batch.getFinishedAt() : batch.getCheckedAt());
+            row.put("recycleItemId", it == null ? "" : it.getId());
+            row.put("billId", it == null ? "" : it.getBillId());
+            row.put("billNo", it == null ? "" : (it.getBillNo() != null ? it.getBillNo() : (bill == null ? "" : bill.getBillNo())));
+            row.put("deptName", bill != null ? bill.getDeptName() : tpl.getOwnerDeptName());
+            row.put("templateId", tpl.getId());
+            row.put("templateCode", wi.getTemplateCode() != null ? wi.getTemplateCode() : tpl.getTemplateCode());
+            row.put("templateName", wi.getTemplateName() != null ? wi.getTemplateName() : tpl.getTemplateName());
+            row.put("qty", it == null ? 1 : it.getQty());
+            row.put("packedQty", it == null ? 0 : (it.getPackedQty() == null ? 0 : it.getPackedQty()));
+            row.put("remainQty", remain);
+            row.put("urgentFlag", it == null ? 0 : it.getUrgentFlag());
+            row.put("contaminationFlag", it == null ? 0 : it.getContaminationFlag());
+            row.put("packCategory", tpl.getPackCategory());
+            row.put("ownerDeptName", tpl.getOwnerDeptName());
+            row.put("materialName", tpl.getMaterialName());
+            row.put("shelfLifeDays", tpl.getShelfLifeDays());
+            row.put("sterMethod", tpl.getSterMethod());
+            row.put("imageUrl", tpl.getImageUrl());
+            row.put("needWash", tpl.getNeedWash());
+            out.add(row);
+        }
+        return out;
     }
 
     @Transactional
@@ -733,15 +865,85 @@ public class RecycleWashPackService {
     }
 
     private boolean washedPass(String recycleItemId) {
+        if (recycleItemId == null || recycleItemId.isBlank()) return false;
         List<CssdWashItem> items = washItemMapper.selectList(new LambdaQueryWrapper<CssdWashItem>()
                 .eq(CssdWashItem::getRecycleItemId, recycleItemId));
         for (CssdWashItem wi : items) {
             CssdWashBatch b = washBatchMapper.selectById(wi.getBatchId());
-            if (b != null && "pass".equals(b.getCheckResult())) {
+            if (washReadyForPack(b)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean washReadyForPack(CssdWashBatch batch) {
+        return batch != null
+                && "finished".equals(batch.getBatchStatus())
+                && "pass".equals(batch.getCheckResult());
+    }
+
+    private CssdWashItem resolvePackWashItem(Map<String, Object> body) {
+        String washItemId = str(body.get("washItemId"));
+        if (washItemId != null && !washItemId.isBlank()) {
+            CssdWashItem wi = washItemMapper.selectById(washItemId);
+            if (wi == null) {
+                throw new BizException("清洗明细不存在");
+            }
+            support.requireOrg(wi.getOrgId());
+            return wi;
+        }
+        String washBatchId = str(body.get("washBatchId"));
+        String recycleItemId = str(body.get("recycleItemId"));
+        if (recycleItemId == null || recycleItemId.isBlank()) {
+            throw new BizException("必须指定已清洗完成的清洗单明细");
+        }
+        List<CssdWashItem> items = washItemMapper.selectList(new LambdaQueryWrapper<CssdWashItem>()
+                .eq(CssdWashItem::getRecycleItemId, recycleItemId)
+                .eq(washBatchId != null && !washBatchId.isBlank(), CssdWashItem::getBatchId, washBatchId)
+                .orderByDesc(CssdWashItem::getCreatedAt));
+        for (CssdWashItem wi : items) {
+            CssdWashBatch batch = washBatchMapper.selectById(wi.getBatchId());
+            if (washReadyForPack(batch)) {
+                support.requireOrg(wi.getOrgId());
+                return wi;
+            }
+        }
+        throw new BizException("未清洗完成的不能打包");
+    }
+
+    private CssdWashBatch requireWashReadyForPack(CssdWashItem washItem) {
+        if (washItem == null) {
+            throw new BizException("必须指定已清洗完成的清洗单明细");
+        }
+        CssdWashBatch batch = washBatchMapper.selectById(washItem.getBatchId());
+        if (!washReadyForPack(batch)) {
+            throw new BizException("未清洗完成的不能打包");
+        }
+        support.requireOrg(batch.getOrgId());
+        return batch;
+    }
+
+    private int packRemainQty(CssdWashItem washItem, CssdWashBatch batch, CssdRecycleItem ri) {
+        if (ri != null) {
+            return (ri.getQty() == null ? 0 : ri.getQty()) - (ri.getPackedQty() == null ? 0 : ri.getPackedQty());
+        }
+        String templateId = washItem.getTemplateId();
+        return manualWashRemain(batch.getId(), templateId);
+    }
+
+    private int manualWashRemain(String batchId, String templateId) {
+        if (batchId == null || templateId == null) return 0;
+        Long washCount = washItemMapper.selectCount(new LambdaQueryWrapper<CssdWashItem>()
+                .eq(CssdWashItem::getBatchId, batchId)
+                .eq(CssdWashItem::getTemplateId, templateId)
+                .and(w -> w.isNull(CssdWashItem::getRecycleItemId).or().eq(CssdWashItem::getRecycleItemId, "")));
+        Long packed = instanceMapper.selectCount(new LambdaQueryWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getWashBatchId, batchId)
+                .eq(CssdPackInstance::getTemplateId, templateId)
+                .and(w -> w.isNull(CssdPackInstance::getRecycleItemId).or().eq(CssdPackInstance::getRecycleItemId, "")));
+        int remain = (washCount == null ? 0 : washCount.intValue()) - (packed == null ? 0 : packed.intValue());
+        return Math.max(0, remain);
     }
 
     private void releaseBaskets(String batchId) {
@@ -793,6 +995,76 @@ public class RecycleWashPackService {
 
     private record PartySnapshot(String id, String no, String name) {}
 
+    private void insertWashItems(CssdWashBatch batch, Map<String, Object> body, String excludeBatchId) {
+        List<String> recycleItemIds = stringList(body.get("recycleItemIds"));
+        List<String> templateIds = stringList(body.get("templateIds"));
+        if (recycleItemIds.isEmpty() && templateIds.isEmpty()) {
+            throw new BizException("请先引用回收单或手工新增包");
+        }
+        int line = 1;
+        for (String rid : recycleItemIds) {
+            CssdRecycleItem ri = recycleItemMapper.selectById(rid);
+            if (ri == null) {
+                throw new BizException("回收明细不存在");
+            }
+            support.requireOrg(ri.getOrgId());
+            if (recycleItemReferenced(rid, excludeBatchId)) {
+                throw new BizException("回收单已被引用，不能重复引用：" + (ri.getBillNo() == null ? rid : ri.getBillNo()));
+            }
+            CssdWashItem wi = new CssdWashItem();
+            wi.setId(support.id());
+            wi.setOrgId(batch.getOrgId());
+            wi.setOrgCode(batch.getOrgCode());
+            wi.setBatchId(batch.getId());
+            wi.setBatchNo(batch.getBatchNo());
+            wi.setLineNo(line++);
+            wi.setBasketId(ri.getBasketId());
+            wi.setBasketCode(ri.getBasketCode());
+            wi.setBasketName(ri.getBasketName());
+            wi.setRecycleBillId(ri.getBillId());
+            wi.setRecycleBillNo(ri.getBillNo());
+            wi.setRecycleItemId(ri.getId());
+            wi.setInstanceId(ri.getInstanceId());
+            wi.setBarcode(ri.getBarcode());
+            wi.setTemplateId(ri.getTemplateId());
+            wi.setTemplateCode(ri.getTemplateCode());
+            wi.setTemplateName(ri.getTemplateName());
+            washItemMapper.insert(wi);
+        }
+        for (String tid : templateIds) {
+            CssdPackTemplate tpl = templateMapper.selectById(tid);
+            if (tpl == null || Integer.valueOf(0).equals(tpl.getIsActive())) {
+                throw new BizException("器械包不存在或已停用");
+            }
+            support.requireOrg(tpl.getOrgId());
+            CssdWashItem wi = new CssdWashItem();
+            wi.setId(support.id());
+            wi.setOrgId(batch.getOrgId());
+            wi.setOrgCode(batch.getOrgCode());
+            wi.setBatchId(batch.getId());
+            wi.setBatchNo(batch.getBatchNo());
+            wi.setLineNo(line++);
+            wi.setTemplateId(tpl.getId());
+            wi.setTemplateCode(tpl.getTemplateCode());
+            wi.setTemplateName(tpl.getTemplateName());
+            washItemMapper.insert(wi);
+        }
+    }
+
+    private static List<String> stringList(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new java.util.ArrayList<>();
+        for (Object o : list) {
+            String s = str(o);
+            if (s != null && !s.isBlank() && !"null".equals(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
     }
@@ -835,6 +1107,18 @@ public class RecycleWashPackService {
         }
     }
 
+    private static void requireWashTimes(OffsetDateTime startedAt, OffsetDateTime finishedAt) {
+        if (startedAt == null) {
+            throw new BizException("请选择开始时间");
+        }
+        if (finishedAt == null) {
+            throw new BizException("请选择结束时间");
+        }
+        if (startedAt.isAfter(finishedAt)) {
+            throw new BizException("开始时间不能晚于结束时间");
+        }
+    }
+
     private static OffsetDateTime parseDateTime(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -851,5 +1135,149 @@ public class RecycleWashPackService {
         } catch (DateTimeParseException ignore) {
             return null;
         }
+    }
+
+    private PackRegisterSnapshot resolvePackRegister(Map<String, Object> body, CssdPackTemplate tpl, LoginUser user) {
+        PackRegisterSnapshot snap = new PackRegisterSnapshot();
+        snap.remark = str(body.get("remark"));
+        String materialName = normalizePackMaterial(str(body.get("materialName")));
+        if (materialName == null || materialName.isBlank()) {
+            materialName = normalizePackMaterial(tpl.getMaterialName());
+        }
+        if (materialName == null || materialName.isBlank()) {
+            throw new BizException("请选择包装材料");
+        }
+        snap.materialName = materialName;
+        CssdPackMaterial material = findPackMaterial(materialName, tpl);
+        if (material != null) {
+            support.requireOrg(material.getOrgId());
+            snap.materialId = material.getId();
+            snap.materialCode = material.getMaterialCode();
+            if (material.getShelfLifeDays() != null) {
+                snap.shelfLifeDays = material.getShelfLifeDays();
+            }
+        } else {
+            snap.materialId = tpl.getMaterialId();
+            snap.materialCode = tpl.getMaterialCode();
+        }
+        CssdStaff packer = resolvePackStaff(str(body.get("packerId")), user, "包装人员");
+        snap.packerId = packer.getId();
+        snap.packerNo = packer.getStaffNo();
+        snap.packerName = packer.getStaffName();
+        String reviewerId = str(body.get("reviewerId"));
+        if (reviewerId != null && !reviewerId.isBlank()) {
+            CssdStaff reviewer = resolvePackStaff(reviewerId, user, "复核人员");
+            if (reviewer.getId().equals(packer.getId())) {
+                throw new BizException("包装人员与复核人员不得为同一人");
+            }
+            snap.reviewerId = reviewer.getId();
+            snap.reviewerNo = reviewer.getStaffNo();
+            snap.reviewerName = reviewer.getStaffName();
+        }
+        snap.packWeightKg = decimal(body.get("packWeightKg"));
+        if (snap.packWeightKg != null && snap.packWeightKg.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BizException("包重量不能为负数");
+        }
+        String packResult = str(body.get("packResult"));
+        if (packResult == null || packResult.isBlank()) {
+            packResult = "pass";
+        }
+        if (!"pass".equals(packResult) && !"fail".equals(packResult)) {
+            throw new BizException("包装状态无效");
+        }
+        snap.packResult = packResult;
+        return snap;
+    }
+
+    private CssdStaff resolvePackStaff(String staffId, LoginUser user, String label) {
+        if (staffId == null || staffId.isBlank()) {
+            CssdStaff self = staffMapper.selectById(user.getStaffId());
+            if (self != null) {
+                return self;
+            }
+            CssdStaff fallback = new CssdStaff();
+            fallback.setId(user.getStaffId());
+            fallback.setStaffNo(user.getStaffNo());
+            fallback.setStaffName(user.getStaffName());
+            return fallback;
+        }
+        CssdStaff staff = staffMapper.selectById(staffId);
+        if (staff == null || Integer.valueOf(0).equals(staff.getIsActive())) {
+            throw new BizException(label + "不存在或已停用");
+        }
+        if (staff.getOrgId() != null && !staff.getOrgId().isBlank()) {
+            support.requireOrg(staff.getOrgId());
+        }
+        return staff;
+    }
+
+    private CssdPackMaterial findPackMaterial(String materialName, CssdPackTemplate tpl) {
+        QueryWrapper<CssdPackMaterial> w = new QueryWrapper<CssdPackMaterial>()
+                .eq("is_active", 1)
+                .and(x -> x.eq("material_name", materialName)
+                        .or().like("material_name", materialName)
+                        .or().eq("id", tpl.getMaterialId() == null ? "" : tpl.getMaterialId()))
+                .last("limit 20");
+        support.applyListFilter(w);
+        List<CssdPackMaterial> rows = materialMapper.selectList(w);
+        CssdPackMaterial exact = null;
+        CssdPackMaterial fuzzy = null;
+        for (CssdPackMaterial row : rows) {
+            if (row == null) continue;
+            if (materialName.equals(row.getMaterialName())) {
+                exact = row;
+                break;
+            }
+            if (fuzzy == null && row.getMaterialName() != null && row.getMaterialName().contains(materialName)) {
+                fuzzy = row;
+            }
+        }
+        if (exact != null) return exact;
+        if (fuzzy != null) return fuzzy;
+        if (tpl.getMaterialId() != null) {
+            CssdPackMaterial byId = materialMapper.selectById(tpl.getMaterialId());
+            if (byId != null && normalizePackMaterial(byId.getMaterialName()) != null
+                    && normalizePackMaterial(byId.getMaterialName()).equals(materialName)) {
+                return byId;
+            }
+        }
+        return null;
+    }
+
+    private static String normalizePackMaterial(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        String s = raw.trim();
+        if (s.contains("纸塑")) return "纸塑";
+        if (s.contains("无纺布")) return "无纺布";
+        if (s.contains("硬质")) return "硬质容器";
+        if ("纸塑".equals(s) || "无纺布".equals(s) || "硬质容器".equals(s)) return s;
+        return "";
+    }
+
+    private static BigDecimal decimal(Object o) {
+        if (o == null) return null;
+        String s = String.valueOf(o).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
+        try {
+            return new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            throw new BizException("包重量格式不正确");
+        }
+    }
+
+    private static final class PackRegisterSnapshot {
+        private String materialId;
+        private String materialCode;
+        private String materialName;
+        private Integer shelfLifeDays;
+        private String packerId;
+        private String packerNo;
+        private String packerName;
+        private String reviewerId;
+        private String reviewerNo;
+        private String reviewerName;
+        private BigDecimal packWeightKg;
+        private String packResult;
+        private String remark;
     }
 }

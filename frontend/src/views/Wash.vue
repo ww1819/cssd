@@ -5,30 +5,31 @@
       <div ref="washPanelRef" class="wash-panel">
         <div class="search-box">
           <el-form :inline="true" class="search-form" @submit.prevent="searchList">
-            <el-form-item label="单号">
-              <el-input
-                v-model="query.batchNo"
-                clearable
-                placeholder="单号"
-                class="search-ctl search-ctl--bill"
-                @keyup.enter="searchList"
-              />
-            </el-form-item>
-            <el-form-item label="清洗机">
-              <el-select v-model="query.deviceId" clearable filterable placeholder="全部清洗机" class="search-ctl search-ctl--bill">
-                <el-option
-                  v-for="d in devices"
-                  :key="d.id"
-                  :label="d.deviceName || d.deviceNo || d.id"
-                  :value="d.id"
+            <div class="search-row">
+              <el-form-item label="单号">
+                <el-input
+                  v-model="query.batchNo"
+                  clearable
+                  placeholder="单号"
+                  class="search-ctl search-ctl--bill"
+                  @keyup.enter="searchList"
                 />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :icon="Search" @click="searchList">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
-            <div class="search-row-break" />
+              </el-form-item>
+              <el-form-item label="清洗机">
+                <el-select v-model="query.deviceId" clearable filterable placeholder="全部清洗机" class="search-ctl search-ctl--bill">
+                  <el-option
+                    v-for="d in devices"
+                    :key="d.id"
+                    :label="d.deviceName || d.deviceNo || d.id"
+                    :value="d.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchList">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
+              </el-form-item>
+            </div>
             <div class="search-date-row">
               <el-form-item label="日期:">
                 <el-date-picker
@@ -90,21 +91,26 @@
                 <el-form-item label="单号">
                   <el-input v-model="form.batchNo" disabled placeholder="保存后自动生成" class="add-field add-field--bill" />
                 </el-form-item>
-                <el-form-item label="开始时间">
+                <el-form-item label="开始时间" required>
                   <el-date-picker
                     v-model="form.startTime"
                     type="datetime"
                     placeholder="开始时间"
+                    format="YYYY-MM-DD HH:mm:ss"
                     value-format="YYYY-MM-DD HH:mm:ss"
+                    :default-time="washPickerDefaultTime()"
                     class="add-field add-field--datetime"
+                    @visible-change="onStartTimeVisible"
                   />
                 </el-form-item>
-                <el-form-item label="结束时间">
+                <el-form-item label="结束时间" required>
                   <el-date-picker
                     v-model="form.endTime"
                     type="datetime"
                     placeholder="结束时间"
+                    format="YYYY-MM-DD HH:mm:ss"
                     value-format="YYYY-MM-DD HH:mm:ss"
+                    :default-time="washPickerDefaultTime()"
                     class="add-field add-field--datetime"
                   />
                 </el-form-item>
@@ -263,7 +269,7 @@
           </template>
         </el-dialog>
 
-        <!-- 手工新增包：查询包信息 -->
+        <!-- 手工新增包：包配置 — 未选科室，列出全部未停用包 -->
         <el-dialog
           v-model="manualPackVisible"
           destroy-on-close
@@ -271,20 +277,20 @@
           :append-to-body="false"
           :append-to="washPanelRef || 'body'"
           :close-on-click-modal="false"
-          modal-class="wash-ref-bill-modal"
-          class="add-item-dialog manual-pack-dialog"
+          modal-class="wash-pack-cfg-modal"
+          class="add-item-dialog pack-cfg-dialog"
           @opened="loadManualPackPage"
           @closed="resetManualPackDialog"
         >
           <template #header>
             <div class="add-dialog-hd">
-              <span class="add-dialog-title">查询包信息</span>
+              <span class="add-dialog-title">包配置 — 未选科室</span>
               <button type="button" class="add-dialog-close" title="关闭" @click="manualPackVisible = false">关闭</button>
             </div>
           </template>
           <div class="add-dialog-main" v-loading="manualPackLoading">
             <div class="add-search-box">
-              <el-form :inline="true" class="add-form-grid" @submit.prevent="searchManualPackPage">
+              <el-form :inline="true" label-width="72px" class="add-form-grid" @submit.prevent="searchManualPackPage">
                 <el-form-item label="关键字">
                   <el-input
                     v-model="manualPackKeyword"
@@ -301,60 +307,80 @@
               </el-form>
             </div>
             <div class="pack-cfg-body">
-              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--manual">
-                <div class="add-dialog-table-wrap">
-                  <el-table
-                    ref="manualPackTableRef"
-                    :data="manualPackRows"
-                    border
-                    height="100%"
-                    class="detail-table add-draft-table"
-                    empty-text="暂无器械包档案"
-                    highlight-current-row
-                    @selection-change="onManualPackSelectionChange"
-                    @row-click="onManualPackRowClick"
-                    @current-change="onManualPackCurrentChange"
-                  >
-                    <el-table-column type="selection" width="48" align="center" header-align="center" />
-                    <el-table-column type="index" label="序号" width="64" align="center" />
-                    <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
-                    <el-table-column prop="templateName" label="包名称" min-width="130" show-overflow-tooltip />
-                    <el-table-column label="包类别" min-width="100" show-overflow-tooltip>
-                      <template #default="{ row }">{{ formatPackCategory(row.packCategory) || row.packCategory || '' }}</template>
-                    </el-table-column>
-                    <el-table-column prop="ownerDeptName" label="科室" min-width="100" show-overflow-tooltip />
-                  </el-table>
+              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--wide">
+                <div class="pack-cfg-tree-hd pack-cfg-tree-hd--wide">
+                  <span class="pack-cfg-tree-col pack-cfg-tree-col--code">包编码</span>
+                  <span class="pack-cfg-tree-col pack-cfg-tree-col--name">包名称</span>
+                  <span class="pack-cfg-tree-col pack-cfg-tree-col--cat">包类别</span>
+                  <span class="pack-cfg-tree-col pack-cfg-tree-col--dept">科室</span>
                 </div>
+                <el-tree
+                  ref="manualPackTreeRef"
+                  class="pack-cfg-tree"
+                  :data="manualPackTreeData"
+                  node-key="id"
+                  highlight-current
+                  :expand-on-click-node="false"
+                  empty-text="暂无数据"
+                  @node-click="onManualPackTreeClick"
+                  @current-change="onManualPackTreeCurrentChange"
+                >
+                  <template #default="{ data }">
+                    <div class="pack-cfg-tree-leaf">
+                      <span class="pack-cfg-tree-col pack-cfg-tree-col--code" :title="data.code">{{ data.code }}</span>
+                      <span class="pack-cfg-tree-col pack-cfg-tree-col--name" :title="data.name">{{ data.name }}</span>
+                      <span class="pack-cfg-tree-col pack-cfg-tree-col--cat" :title="data.category">{{ data.category }}</span>
+                      <span class="pack-cfg-tree-col pack-cfg-tree-col--dept" :title="data.dept">{{ data.dept }}</span>
+                    </div>
+                  </template>
+                </el-tree>
               </div>
               <div class="pack-cfg-main">
                 <div class="add-dialog-table-wrap">
                   <el-table
-                    :data="manualPackProducts"
+                    ref="manualPackTableRef"
+                    v-loading="manualPackItemLoading"
+                    :data="manualPackPagedItems"
                     border
                     height="100%"
-                    class="detail-table add-draft-table"
-                    empty-text="请选择左侧包查看明细"
+                    class="detail-table"
+                    empty-text="暂无数据"
+                    @selection-change="onManualPackItemSelectionChange"
                   >
-                    <el-table-column type="index" label="序号" width="64" align="center" />
-                    <el-table-column prop="instrumentCode" label="产品编码" min-width="110" show-overflow-tooltip />
-                    <el-table-column prop="instrumentName" label="产品名称" min-width="130" show-overflow-tooltip />
-                    <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
-                    <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
-                    <el-table-column prop="unitName" label="单位" width="70" align="center" />
-                    <el-table-column prop="qty" label="数量" width="70" align="center" />
-                    <el-table-column prop="riskLevel" label="风险等级" min-width="90" show-overflow-tooltip />
-                    <el-table-column prop="materialName" label="材质" min-width="90" show-overflow-tooltip />
+                    <el-table-column type="selection" width="48" align="center" header-align="center" />
+                    <el-table-column type="index" label="序号" width="64" align="center" :index="manualPackItemIndex" />
+                    <el-table-column prop="instrumentCode" label="产品编码" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="instrumentName" label="产品名称" min-width="140" show-overflow-tooltip />
+                    <el-table-column prop="spec" label="规格" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="model" label="型号" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="unitName" label="单位" width="80" align="center" show-overflow-tooltip />
+                    <el-table-column prop="qty" label="数量" width="80" align="center" />
+                    <el-table-column label="单价" width="90" align="right" header-align="center" show-overflow-tooltip>
+                      <template #default="{ row }">{{ formatPackCfgPrice(row.unitPrice ?? row.costPrice) }}</template>
+                    </el-table-column>
                     <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
                     <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
                   </el-table>
+                </div>
+                <div class="pack-cfg-pager">
+                  <el-pagination
+                    :current-page="manualPackPage"
+                    :page-size="manualPackPageSize"
+                    :total="manualPackItemRows.length"
+                    :page-sizes="[10, 20, 50]"
+                    layout="total, sizes, prev, pager, next"
+                    background
+                    @current-change="onManualPackPageChange"
+                    @size-change="onManualPackPageSizeChange"
+                  />
                 </div>
               </div>
             </div>
           </div>
           <template #footer>
             <div class="add-dialog-ft">
-              <el-button :icon="Close" @click="manualPackVisible = false">取消</el-button>
-              <el-button type="primary" :icon="Check" :disabled="!manualPackSelected.length" @click="confirmManualPacks">确定</el-button>
+              <el-button @click="manualPackVisible = false">取消</el-button>
+              <el-button type="primary" :disabled="!manualPackSelectedPack" @click="confirmManualPacks">确定</el-button>
             </div>
           </template>
         </el-dialog>
@@ -560,27 +586,29 @@
       <div class="wash-panel">
         <div class="search-box">
           <el-form :inline="true" class="search-form" @submit.prevent="searchManage">
-            <el-form-item label="单号">
-              <el-input
-                v-model="manageQuery.batchNo"
-                clearable
-                placeholder="单号"
-                class="search-ctl search-ctl--bill"
-                @keyup.enter="searchManage"
-              />
-            </el-form-item>
-            <el-form-item label="状态">
-              <el-select v-model="manageQuery.status" clearable placeholder="全部" class="search-ctl search-ctl--date">
-                <el-option label="草稿" value="draft" />
-                <el-option label="进行中" value="running" />
-                <el-option label="已结束" value="finished" />
-                <el-option label="作废" value="voided" />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :icon="Search" @click="searchManage">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetManageQuery">重置</el-button>
-            </el-form-item>
+            <div class="search-row">
+              <el-form-item label="单号">
+                <el-input
+                  v-model="manageQuery.batchNo"
+                  clearable
+                  placeholder="单号"
+                  class="search-ctl search-ctl--bill"
+                  @keyup.enter="searchManage"
+                />
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="manageQuery.status" clearable placeholder="全部" class="search-ctl search-ctl--date">
+                  <el-option label="草稿" value="draft" />
+                  <el-option label="进行中" value="running" />
+                  <el-option label="已结束" value="finished" />
+                  <el-option label="作废" value="voided" />
+                </el-select>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchManage">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetManageQuery">重置</el-button>
+              </el-form-item>
+            </div>
           </el-form>
         </div>
         <div class="action-box">
@@ -793,20 +821,45 @@ function refBillSelectable(row) {
   return billRefStatus(row) === '未引用'
 }
 
-/** 手工新增包弹窗 */
+/** 手工新增包弹窗：包配置 — 未选科室 */
 const manualPackVisible = ref(false)
 const manualPackLoading = ref(false)
+const manualPackItemLoading = ref(false)
 const manualPackKeyword = ref('')
-const manualPackApplied = ref('')
-const manualPackRows = ref([])
-const manualPackSelected = ref([])
-const manualPackActiveId = ref('')
+const manualPackAllRows = ref([])
+const manualPackSelectedPack = ref(null)
+const manualPackCurrentPackId = ref('')
+const manualPackItemRows = ref([])
+const manualPackItemSelected = ref([])
+const manualPackPage = ref(1)
+const manualPackPageSize = ref(10)
+const manualPackTreeRef = ref(null)
 const manualPackTableRef = ref(null)
-const manualPackTplCache = new Map()
-const manualPackActive = computed(() =>
-  (manualPackRows.value || []).find((x) => x.id === manualPackActiveId.value) || null
+const manualPackTreeSource = computed(() => {
+  let rows = (manualPackAllRows.value || []).filter(isPackEnabled)
+  const kw = manualPackKeyword.value?.trim().toLowerCase()
+  if (kw) {
+    rows = rows.filter((r) => {
+      const text = `${r.templateCode || ''} ${r.templateName || ''} ${r.shortCode || ''}`.toLowerCase()
+      return text.includes(kw)
+    })
+  }
+  return rows
+})
+const manualPackTreeData = computed(() =>
+  (manualPackTreeSource.value || []).map((row) => ({
+    id: row.id,
+    code: row.templateCode || '',
+    name: row.templateName || '',
+    category: formatPackCategory(row.packCategory) || '',
+    dept: row.ownerDeptName || '',
+    raw: row
+  }))
 )
-const manualPackProducts = computed(() => manualPackActive.value?.products || [])
+const manualPackPagedItems = computed(() => {
+  const start = (manualPackPage.value - 1) * manualPackPageSize.value
+  return (manualPackItemRows.value || []).slice(start, start + manualPackPageSize.value)
+})
 
 /** 引用回收单弹窗 */
 const refBillVisible = ref(false)
@@ -854,6 +907,20 @@ function formatDevice(row) {
   const no = row.deviceNo || row.deviceCode || ''
   const name = row.deviceName || ''
   return `${no} ${name}`.trim() || '-'
+}
+
+function nowDateTime() {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+function washPickerDefaultTime() {
+  return new Date()
+}
+function onStartTimeVisible(visible) {
+  if (visible && !form.value.startTime) {
+    form.value.startTime = nowDateTime()
+  }
 }
 
 function formatCreatedAt(v) {
@@ -1053,17 +1120,21 @@ async function loadPrograms(deviceId) {
   }
   try {
     programs.value = (await http.get('/md/programs', { params: { size: 50, deviceId } })).data.records || []
+    programs.value = programs.value.filter((p) => p && p.isActive !== 0)
   } catch {
     programs.value = []
   }
 }
 
+function preferredWashProgramId() {
+  const hit = programs.value.find((p) => p?.programName === '正常清洗')
+  return hit?.id || programs.value[0]?.id || ''
+}
+
 async function onDeviceChange(id) {
   form.value.programId = ''
   await loadPrograms(id)
-  if (programs.value.length) {
-    form.value.programId = programs.value[0].id
-  }
+  form.value.programId = preferredWashProgramId()
 }
 
 const packCategoryOptions = [
@@ -1083,6 +1154,18 @@ function formatPackCategory(v) {
   const s = String(v || '').trim()
   if (!s) return ''
   return packCategoryOptions.find((x) => x.value === s || x.label === s)?.label || s
+}
+
+function isPackEnabled(row) {
+  const v = row?.isActive
+  if (v == null || v === '') return true
+  return Number(v) !== 0
+}
+
+function formatPackCfgPrice(v) {
+  if (v == null || v === '') return ''
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(4).replace(/\.?0+$/, '') : String(v)
 }
 
 function mapTemplateProduct(row) {
@@ -1162,7 +1245,7 @@ async function openCreateDialog() {
   await loadWashDevices()
   form.value = {
     batchNo: '',
-    startTime: '',
+    startTime: nowDateTime(),
     endTime: '',
     deviceId: devices.value[0]?.id || '',
     sterilePack: '',
@@ -1179,7 +1262,7 @@ async function openCreateDialog() {
   form.value.batchNo = await allocWashBillNo()
   if (form.value.deviceId) {
     loadPrograms(form.value.deviceId).then(() => {
-      form.value.programId = programs.value[0]?.id || ''
+      form.value.programId = preferredWashProgramId()
     })
   }
 }
@@ -1189,6 +1272,7 @@ function resetCreateForm() {
   linkedActiveId.value = ''
   saving.value = false
   refBillVisible.value = false
+  manualPackVisible.value = false
   editingBatchId.value = ''
   editingBatchItemIds.value = new Set()
 }
@@ -1236,6 +1320,47 @@ async function editBatch(row) {
       for (const pack of candidate?.packs || []) {
         if (itemIds.has(pack.id)) packs.push(pack)
       }
+    }
+    for (const it of arr) {
+      if (it?.recycleItemId) continue
+      if (!it?.templateId && !it?.id) continue
+      const templateId = it.templateId || ''
+      let products = []
+      let category = ''
+      let dept = ''
+      if (templateId) {
+        if (!tplCache.has(templateId)) {
+          try {
+            const res = await http.get(`/md/templates/${templateId}`, { silent: true })
+            tplCache.set(templateId, {
+              tpl: res?.data?.template || {},
+              items: (res?.data?.items || []).map(mapTemplateProduct)
+            })
+          } catch {
+            tplCache.set(templateId, { tpl: {}, items: [] })
+          }
+        }
+        const cached = tplCache.get(templateId)
+        products = cloneTemplateProducts(cached?.items || [])
+        await fillProductSnapshots(products)
+        category = formatPackCategory(cached?.tpl?.packCategory) || ''
+        dept = cached?.tpl?.ownerDeptName || ''
+      }
+      packs.push({
+        id: it.id || `manual-${templateId}`,
+        recycleItemId: '',
+        templateId,
+        manual: true,
+        billId: '',
+        billNo: '',
+        code: it.templateCode || '',
+        name: it.templateName || '',
+        category,
+        dept,
+        urgent: false,
+        infect: false,
+        products
+      })
     }
     linkedPacks.value = packs
     linkedActiveId.value = packs[0]?.id || ''
@@ -1289,6 +1414,188 @@ function removeLinkedPack(id) {
     const hit = linkedPacks.value.find((x) => x.id === linkedActiveId.value)
     linkedTableRef.value?.setCurrentRow?.(hit || null)
   })
+}
+
+function openManualPackDialog() {
+  manualPackVisible.value = true
+}
+
+function resetManualPackDialog() {
+  manualPackKeyword.value = ''
+  manualPackAllRows.value = []
+  manualPackSelectedPack.value = null
+  manualPackCurrentPackId.value = ''
+  manualPackItemRows.value = []
+  manualPackItemSelected.value = []
+  manualPackPage.value = 1
+  manualPackPageSize.value = 10
+  manualPackLoading.value = false
+  manualPackItemLoading.value = false
+}
+
+function searchManualPackPage() {
+  manualPackPage.value = 1
+  manualPackItemRows.value = []
+  manualPackCurrentPackId.value = ''
+  loadManualPackPage()
+}
+
+function resetManualPackQuery() {
+  manualPackKeyword.value = ''
+  searchManualPackPage()
+}
+
+function onManualPackPageChange(p) {
+  manualPackPage.value = Number(p) || 1
+}
+
+function onManualPackPageSizeChange(size) {
+  manualPackPageSize.value = Number(size) || 10
+  manualPackPage.value = 1
+}
+
+function manualPackItemIndex(i) {
+  return (manualPackPage.value - 1) * manualPackPageSize.value + i + 1
+}
+
+function onManualPackItemSelectionChange(rows) {
+  manualPackItemSelected.value = rows || []
+}
+
+function onManualPackTreeCurrentChange(data) {
+  if (!data?.id || !data?.raw) {
+    manualPackSelectedPack.value = null
+    manualPackCurrentPackId.value = ''
+    return
+  }
+  manualPackSelectedPack.value = data.raw
+  manualPackCurrentPackId.value = data.id
+}
+
+async function onManualPackTreeClick(data) {
+  if (!data?.id || !data?.raw) return
+  manualPackSelectedPack.value = data.raw
+  manualPackCurrentPackId.value = data.id
+  manualPackTreeRef.value?.setCurrentKey?.(data.id)
+  manualPackPage.value = 1
+  await loadManualPackItems(data.id)
+}
+
+async function loadManualPackItems(templateId) {
+  manualPackItemRows.value = []
+  manualPackItemSelected.value = []
+  if (!templateId) return
+  manualPackItemLoading.value = true
+  try {
+    const res = await http.get(`/md/templates/${templateId}`)
+    const items = (res?.data?.items || []).map(mapTemplateProduct)
+    await fillProductSnapshots(items)
+    manualPackItemRows.value = items
+  } catch (e) {
+    manualPackItemRows.value = []
+    ElMessage.error(e?.message || '器械包明细加载失败')
+  } finally {
+    manualPackItemLoading.value = false
+  }
+}
+
+async function fetchActivePackTemplates(keyword) {
+  const size = 200
+  let page = 1
+  const all = []
+  while (page <= 50) {
+    const params = { page, size, status: 'active' }
+    const kw = String(keyword || '').trim()
+    if (kw) params.keyword = kw
+    const res = await http.get('/md/templates', { params })
+    const records = res?.data?.records || []
+    all.push(...records)
+    const total = Number(res?.data?.total || 0)
+    if (!records.length || all.length >= total) break
+    page += 1
+  }
+  return all.filter(isPackEnabled)
+}
+
+async function loadManualPackPage() {
+  manualPackLoading.value = true
+  try {
+    manualPackAllRows.value = await fetchActivePackTemplates(manualPackKeyword.value)
+    const first = manualPackTreeSource.value[0]
+    if (first?.id) {
+      manualPackSelectedPack.value = first
+      manualPackCurrentPackId.value = first.id
+      await loadManualPackItems(first.id)
+      await nextTick()
+      manualPackTreeRef.value?.setCurrentKey?.(first.id)
+    } else {
+      manualPackSelectedPack.value = null
+      manualPackCurrentPackId.value = ''
+      manualPackItemRows.value = []
+    }
+  } catch (e) {
+    manualPackAllRows.value = []
+    manualPackItemRows.value = []
+    ElMessage.error(e?.message || '器械包列表加载失败')
+  } finally {
+    manualPackLoading.value = false
+  }
+}
+
+async function confirmManualPacks() {
+  const pack = manualPackSelectedPack.value
+  if (!pack?.id) {
+    ElMessage.warning('请先在左侧选择一个器械包')
+    return
+  }
+  if (!isPackEnabled(pack)) {
+    ElMessage.warning('该器械包已停用')
+    return
+  }
+  const exist = (linkedPacks.value || []).find((x) => x.manual && x.templateId === pack.id)
+  if (exist) {
+    linkedActiveId.value = exist.id
+    manualPackVisible.value = false
+    ElMessage.warning(`「${exist.name || exist.code}」已在列表中`)
+    nextTick(() => {
+      const hit = linkedPacks.value.find((x) => x.id === linkedActiveId.value)
+      linkedTableRef.value?.setCurrentRow?.(hit || null)
+    })
+    return
+  }
+  try {
+    let products = cloneTemplateProducts(manualPackItemRows.value)
+    if (manualPackCurrentPackId.value !== pack.id || !products.length) {
+      const res = await http.get(`/md/templates/${pack.id}`)
+      products = cloneTemplateProducts(res?.data?.items || [])
+    }
+    await fillProductSnapshots(products)
+    const row = {
+      id: `manual-${pack.id}`,
+      recycleItemId: '',
+      templateId: pack.id,
+      manual: true,
+      billId: '',
+      billNo: '',
+      code: pack.templateCode || '',
+      name: pack.templateName || '',
+      category: formatPackCategory(pack.packCategory) || pack.packCategory || '',
+      dept: pack.ownerDeptName || '',
+      urgent: false,
+      infect: false,
+      products
+    }
+    linkedPacks.value = [...linkedPacks.value, row]
+    linkedActiveId.value = row.id
+    manualPackVisible.value = false
+    nextTick(() => {
+      const hit = linkedPacks.value.find((x) => x.id === linkedActiveId.value)
+      linkedTableRef.value?.setCurrentRow?.(hit || null)
+    })
+    ElMessage.success(`已新增「${row.name || row.code}」`)
+  } catch (e) {
+    ElMessage.error(e?.message || '加载器械包明细失败')
+  }
 }
 
 function openRefBillDialog() {
@@ -1473,17 +1780,29 @@ async function saveBatch(mode = 'machine') {
     ElMessage.warning('请选择清洗程序')
     return
   }
-  if (form.value.startTime && form.value.endTime && form.value.startTime > form.value.endTime) {
+  if (!form.value.startTime) {
+    ElMessage.warning('请选择开始时间')
+    return
+  }
+  if (!form.value.endTime) {
+    ElMessage.warning('请选择结束时间')
+    return
+  }
+  if (form.value.startTime > form.value.endTime) {
     ElMessage.warning('开始时间不能晚于结束时间')
     return
   }
   const ids = []
+  const templateIds = []
   for (const pack of linkedPacks.value || []) {
-    const rid = pack.recycleItemId || pack.id
-    if (rid && !ids.includes(rid)) ids.push(rid)
+    if (pack?.recycleItemId) {
+      if (!ids.includes(pack.recycleItemId)) ids.push(pack.recycleItemId)
+    } else if (pack?.templateId) {
+      if (!templateIds.includes(pack.templateId)) templateIds.push(pack.templateId)
+    }
   }
-  if (!ids.length) {
-    ElMessage.warning('请先引用回收单')
+  if (!ids.length && !templateIds.length) {
+    ElMessage.warning('请先引用回收单或手工新增包')
     return
   }
   saving.value = true
@@ -1503,7 +1822,8 @@ async function saveBatch(mode = 'machine') {
       checkResult: form.value.checkResult || null,
       sterilePack: form.value.sterilePack || '',
       remark: remarkParts.join('；') || '',
-      recycleItemIds: ids
+      recycleItemIds: ids,
+      templateIds
     }
     if (editingBatchId.value) {
       await http.post(`/wash/${editingBatchId.value}/update`, payload)
@@ -1617,18 +1937,21 @@ watch(active, (tab) => {
   overflow: hidden;
 }
 .wash-panel :deep(.wash-dialog-modal.el-overlay),
-.wash-panel :deep(.wash-ref-bill-modal.el-overlay) {
+.wash-panel :deep(.wash-ref-bill-modal.el-overlay),
+.wash-panel :deep(.wash-pack-cfg-modal.el-overlay) {
   position: absolute !important;
   inset: 0 !important;
   background-color: transparent !important;
   z-index: 20 !important;
 }
-.wash-panel :deep(.wash-ref-bill-modal.el-overlay) {
+.wash-panel :deep(.wash-ref-bill-modal.el-overlay),
+.wash-panel :deep(.wash-pack-cfg-modal.el-overlay) {
   z-index: 30 !important;
   background-color: rgba(15, 23, 42, 0.28) !important;
 }
 .wash-panel :deep(.wash-dialog-modal .el-overlay-dialog),
-.wash-panel :deep(.wash-ref-bill-modal .el-overlay-dialog) {
+.wash-panel :deep(.wash-ref-bill-modal .el-overlay-dialog),
+.wash-panel :deep(.wash-pack-cfg-modal .el-overlay-dialog) {
   position: absolute !important;
   inset: 0 !important;
   display: flex !important;
@@ -1642,6 +1965,9 @@ watch(active, (tab) => {
   align-items: center !important;
   justify-content: center !important;
   padding: 40px !important;
+}
+.wash-panel :deep(.wash-pack-cfg-modal .el-overlay-dialog) {
+  padding: 3px !important;
 }
 .wash-panel :deep(.add-item-dialog.el-dialog) {
   position: relative !important;
@@ -1823,6 +2149,92 @@ watch(active, (tab) => {
   flex: 0 0 620px;
   max-width: 58%;
 }
+.pack-cfg-tree-pane--wide {
+  width: 420px;
+}
+.pack-cfg-tree-hd {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 8px 0 42px;
+  background: #d6e4ff;
+  border-bottom: 1px solid #91caff;
+  color: #1f2a37;
+  font-size: 12px;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+.pack-cfg-tree-hd--wide {
+  padding-left: 28px;
+}
+.pack-cfg-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 4px;
+  background: #fafbfc;
+}
+.pack-cfg-tree :deep(.el-tree-node__content) {
+  height: auto;
+  min-height: 30px;
+  align-items: center;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.pack-cfg-tree-leaf {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  color: #334155;
+  line-height: 18px;
+  box-sizing: border-box;
+}
+.pack-cfg-tree-col {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pack-cfg-tree-col--code {
+  width: 72px;
+  flex: 0 0 72px;
+  color: #0b5f8a;
+  font-weight: 600;
+}
+.pack-cfg-tree-col--name {
+  width: 100px;
+  flex: 0 0 100px;
+  min-width: 0;
+}
+.pack-cfg-tree-col--cat {
+  width: 72px;
+  flex: 0 0 72px;
+  color: #64748b;
+}
+.pack-cfg-tree-col--dept {
+  width: 72px;
+  flex: 0 0 72px;
+  color: #64748b;
+}
+.pack-cfg-pager {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+.pack-cfg-pager :deep(.el-pagination) {
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-width: 30px;
+  --el-pagination-button-height: 30px;
+}
 .add-flag-check {
   height: 22px;
 }
@@ -1895,34 +2307,30 @@ watch(active, (tab) => {
 }
 .search-form {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
 }
-.search-form :deep(.el-form-item) {
-  margin: 0 10px 6px 0;
-  padding: 0;
-}
-.search-form :deep(.el-form-item__label) {
-  padding-right: 6px;
-}
-.search-row-break {
-  flex-basis: 100%;
-  width: 100%;
-  height: 0;
-  margin: 0;
-  padding: 0;
-}
+.search-row,
 .search-date-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 10px;
   width: 100%;
 }
-.search-date-row :deep(.el-form-item) {
-  margin: 0 10px 6px 0;
+.search-form :deep(.el-form-item) {
+  margin: 0;
   padding: 0;
+}
+.search-form :deep(.el-form-item__label) {
+  padding-right: 6px;
+  height: 32px;
+  line-height: 32px;
+}
+.search-form :deep(.el-form-item__content) {
+  line-height: 32px;
 }
 .search-ctl--bill { width: 180px; }
 .search-ctl--dept { width: 220px; }

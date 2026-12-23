@@ -5,30 +5,31 @@
       <div ref="recyclePanelRef" class="recycle-panel">
         <div class="search-box">
           <el-form :inline="true" class="search-form" @submit.prevent="searchItems">
-            <el-form-item label="单号">
-              <el-input
-                v-model="query.billNo"
-                clearable
-                placeholder="单号"
-                class="search-ctl search-ctl--bill"
-                @keyup.enter="searchItems"
-              />
-            </el-form-item>
-            <el-form-item label="科室">
-              <el-select v-model="query.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--dept">
-                <el-option
-                  v-for="d in depts"
-                  :key="d.id"
-                  :label="d.deptCode + ' ' + d.deptName"
-                  :value="d.id"
+            <div class="search-row">
+              <el-form-item label="单号">
+                <el-input
+                  v-model="query.billNo"
+                  clearable
+                  placeholder="单号"
+                  class="search-ctl search-ctl--bill"
+                  @keyup.enter="searchItems"
                 />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :icon="Search" @click="searchItems">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
-            <div class="search-row-break" />
+              </el-form-item>
+              <el-form-item label="科室">
+                <el-select v-model="query.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--dept">
+                  <el-option
+                    v-for="d in depts"
+                    :key="d.id"
+                    :label="d.deptCode + ' ' + d.deptName"
+                    :value="d.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchItems">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
+              </el-form-item>
+            </div>
             <div class="search-date-row">
               <el-form-item label="日期:">
                 <el-date-picker
@@ -833,30 +834,31 @@
       <div ref="managePanelRef" class="recycle-panel">
         <div class="search-box">
           <el-form :inline="true" class="search-form" @submit.prevent="searchManageList">
-            <el-form-item label="单号">
-              <el-input
-                v-model="manageQuery.billNo"
-                clearable
-                placeholder="单号"
-                class="search-ctl search-ctl--bill"
-                @keyup.enter="searchManageList"
-              />
-            </el-form-item>
-            <el-form-item label="科室">
-              <el-select v-model="manageQuery.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--dept">
-                <el-option
-                  v-for="d in depts"
-                  :key="d.id"
-                  :label="d.deptCode + ' ' + d.deptName"
-                  :value="d.id"
+            <div class="search-row">
+              <el-form-item label="单号">
+                <el-input
+                  v-model="manageQuery.billNo"
+                  clearable
+                  placeholder="单号"
+                  class="search-ctl search-ctl--bill"
+                  @keyup.enter="searchManageList"
                 />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :icon="Search" @click="searchManageList">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetManageQuery">重置</el-button>
-            </el-form-item>
-            <div class="search-row-break" />
+              </el-form-item>
+              <el-form-item label="科室">
+                <el-select v-model="manageQuery.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--dept">
+                  <el-option
+                    v-for="d in depts"
+                    :key="d.id"
+                    :label="d.deptCode + ' ' + d.deptName"
+                    :value="d.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchManageList">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetManageQuery">重置</el-button>
+              </el-form-item>
+            </div>
             <div class="search-date-row">
               <el-form-item label="日期:">
                 <el-date-picker
@@ -1097,30 +1099,31 @@
 
         <div class="search-box">
           <el-form :inline="true" class="search-form" @submit.prevent="searchQueryList">
-            <el-form-item label="单号">
-              <el-input
-                v-model="queryBill.billNo"
-                clearable
-                placeholder="单号"
-                class="search-ctl search-ctl--bill"
-                @keyup.enter="searchQueryList"
-              />
-            </el-form-item>
-            <el-form-item label="科室">
-              <el-select v-model="queryBill.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--bill">
-                <el-option
-                  v-for="d in depts"
-                  :key="d.id"
-                  :label="d.deptName"
-                  :value="d.id"
+            <div class="search-row">
+              <el-form-item label="单号">
+                <el-input
+                  v-model="queryBill.billNo"
+                  clearable
+                  placeholder="单号"
+                  class="search-ctl search-ctl--bill"
+                  @keyup.enter="searchQueryList"
                 />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :icon="Search" @click="searchQueryList">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetQueryBill">重置</el-button>
-            </el-form-item>
-            <div class="search-row-break" />
+              </el-form-item>
+              <el-form-item label="科室">
+                <el-select v-model="queryBill.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--bill">
+                  <el-option
+                    v-for="d in depts"
+                    :key="d.id"
+                    :label="d.deptName"
+                    :value="d.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchQueryList">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetQueryBill">重置</el-button>
+              </el-form-item>
+            </div>
             <div class="search-date-row">
               <el-form-item label="日期:">
                 <el-date-picker
@@ -4988,40 +4991,37 @@ async function submit() {
   border-radius: 6px;
   padding: 10px 12px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-sizing: border-box;
 }
 .search-form {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
 }
-.search-form :deep(.el-form-item) {
-  margin: 0 10px 6px 0;
-  padding: 0;
-}
-.search-form :deep(.el-form-item__label) {
-  padding-right: 6px;
-}
-.search-ctl--bill { width: 180px; }
-.search-ctl--dept { width: 220px; }
-.search-row-break {
-  flex-basis: 100%;
-  width: 100%;
-  height: 0;
-  margin: 0;
-  padding: 0;
-}
+.search-row,
 .search-date-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 10px;
   width: 100%;
 }
-.search-date-row :deep(.el-form-item) {
-  margin: 0 10px 6px 0;
+.search-form :deep(.el-form-item) {
+  margin: 0;
   padding: 0;
 }
+.search-form :deep(.el-form-item__label) {
+  padding-right: 6px;
+  height: 32px;
+  line-height: 32px;
+}
+.search-form :deep(.el-form-item__content) {
+  line-height: 32px;
+}
+.search-ctl--bill { width: 180px; }
+.search-ctl--dept { width: 220px; }
 .search-date-row :deep(.el-form-item__content) {
   display: flex;
   align-items: center;

@@ -2383,6 +2383,15 @@
                   <el-option v-for="t in deviceTypeOptions" :key="t" :label="t" :value="t" />
                 </el-select>
               </el-form-item>
+              <el-form-item label="清洗程序" prop="washProgramName">
+                <el-select
+                  v-model="deviceForm.washProgramName"
+                  placeholder="请选择清洗程序"
+                  style="width: 100%"
+                >
+                  <el-option v-for="p in washProgramOptions" :key="p" :label="p" :value="p" />
+                </el-select>
+              </el-form-item>
               <el-form-item label="安装位置" prop="installLocation">
                 <el-input v-model="deviceForm.installLocation" maxlength="128" placeholder="选填" />
               </el-form-item>
@@ -3289,7 +3298,7 @@ const authMenuTreeFull = [
           { id: 'wash-machine-end', label: '清洗机运行结束' }
         ]
       },
-      { id: 'pack', label: '包装管理' },
+      { id: 'pack', label: '包装登记' },
       { id: 'ster', label: '发放管理' },
       { id: 'bypass', label: '无菌管理' }
     ]
@@ -7302,6 +7311,7 @@ const deviceForm = reactive({
   unit: '',
   serialNo: '',
   deviceType: '',
+  washProgramName: '正常清洗',
   installLocation: '',
   areaName: '',
   capabilityParams: '',
@@ -7341,6 +7351,7 @@ const deviceImageList = ref([])
 const deviceMaintainLogList = ref([])
 const deviceAdverseList = ref([])
 const deviceTypeOptions = ['清洗机', '灭菌器', '封口机', '干燥柜', '其他']
+const washProgramOptions = ['正常清洗']
 const deviceRules = {
   orgId: [{ required: true, message: '请选择组织机构', trigger: 'change' }],
   deviceName: [{ required: true, message: '请输入设备名称', trigger: 'blur' }],
@@ -7464,6 +7475,7 @@ function fillDeviceForm(row) {
   deviceForm.unit = row?.unit || ''
   deviceForm.serialNo = row?.serialNo || ''
   deviceForm.deviceType = row?.deviceType || ''
+  deviceForm.washProgramName = row?.washProgramName || '正常清洗'
   deviceForm.installLocation = row?.installLocation || ''
   deviceForm.areaName = row?.areaName || ''
   deviceForm.capabilityParams = row?.capabilityParams || ''
@@ -7666,6 +7678,7 @@ async function submitDeviceForm() {
         unit: deviceForm.unit?.trim() || null,
         serialNo: deviceForm.serialNo?.trim() || null,
         deviceType: deviceForm.deviceType?.trim() || null,
+        washProgramName: deviceForm.washProgramName?.trim() || '正常清洗',
         installLocation: deviceForm.installLocation?.trim() || null,
         areaName: deviceForm.areaName?.trim() || null,
         capabilityParams: deviceForm.capabilityParams?.trim() || null,
@@ -8255,20 +8268,27 @@ onMounted(async () => {
   border-radius: 6px;
   padding: 10px 12px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-sizing: border-box;
 }
 .tpl-panel .md-search-form {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 10px;
   margin: 0;
   padding: 0;
 }
 .tpl-panel .md-search-form :deep(.el-form-item) {
-  margin: 0 10px 6px 0;
+  margin: 0;
   padding: 0;
 }
 .tpl-panel .md-search-form :deep(.el-form-item__label) {
   padding-right: 6px;
+  height: 32px;
+  line-height: 32px;
+}
+.tpl-panel .md-search-form :deep(.el-form-item__content) {
+  line-height: 32px;
 }
 .tpl-panel .md-search-input {
   width: 260px;

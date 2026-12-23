@@ -1,5 +1,6 @@
 package com.cssd.infra.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -116,4 +117,10 @@ public class CssdDevice extends BaseEntity {
     private String sterTempClass;
     private Integer isActive;
     private String remark;
+    /** 台账清洗程序 id（非表字段，来自 cssd_device_program） */
+    @TableField(exist = false)
+    private String washProgramId;
+    /** 台账清洗程序名称（非表字段；当前默认正常清洗） */
+    @TableField(exist = false)
+    private String washProgramName;
 }

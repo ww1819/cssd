@@ -420,7 +420,7 @@ const allMenus = [
         title: '包装管理',
         icon: Box,
         authId: 'pack',
-        items: [{ label: '包装管理', path: '/pack', authId: 'pack' }]
+        items: [{ label: '包装登记', path: '/pack', authId: 'pack' }]
       },
       {
         title: '发放管理',
@@ -614,7 +614,7 @@ const roleLabel = computed(() => roleMap[staff.value?.role] || staff.value?.role
 
 const pathTitles = {
   '/station': '首页',
-  '/pack': '包装管理',
+  '/pack': '包装登记',
   '/ster': '发放管理',
   '/dist': '入库发放',
   '/adverse': '不良事件处理',

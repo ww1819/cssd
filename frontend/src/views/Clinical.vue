@@ -4,31 +4,32 @@
       <!-- 顶部搜索条件容器 -->
       <div class="search-box">
         <el-form :inline="true" class="search-form" @submit.prevent="search">
-          <el-form-item label="科室">
-            <el-select v-model="query.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--dept">
-              <el-option v-for="d in depts" :key="d.id" :label="d.deptName" :value="d.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="包模板">
-            <el-select v-model="query.templateId" clearable filterable placeholder="全部模板" class="search-ctl search-ctl--tpl">
-              <el-option v-for="t in tpls" :key="t.id" :label="t.templateName" :value="t.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="单号">
-            <el-input v-model="query.billNo" clearable placeholder="申领单号" class="search-ctl search-ctl--bill" @keyup.enter="search" />
-          </el-form-item>
-          <el-form-item label="申领来源">
-            <el-select v-model="query.applySource" clearable placeholder="全部" class="search-ctl search-ctl--src">
-              <el-option label="科室申领" value="dept" />
-              <el-option label="手术申领" value="surgery" />
-              <el-option label="HIS同步" value="his" />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" :icon="Search" @click="search">搜索</el-button>
-            <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-          </el-form-item>
-          <div class="search-row-break" />
+          <div class="search-row">
+            <el-form-item label="科室">
+              <el-select v-model="query.deptId" clearable filterable placeholder="全部科室" class="search-ctl search-ctl--dept">
+                <el-option v-for="d in depts" :key="d.id" :label="d.deptName" :value="d.id" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="包模板">
+              <el-select v-model="query.templateId" clearable filterable placeholder="全部模板" class="search-ctl search-ctl--tpl">
+                <el-option v-for="t in tpls" :key="t.id" :label="t.templateName" :value="t.id" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="单号">
+              <el-input v-model="query.billNo" clearable placeholder="申领单号" class="search-ctl search-ctl--bill" @keyup.enter="search" />
+            </el-form-item>
+            <el-form-item label="申领来源">
+              <el-select v-model="query.applySource" clearable placeholder="全部" class="search-ctl search-ctl--src">
+                <el-option label="科室申领" value="dept" />
+                <el-option label="手术申领" value="surgery" />
+                <el-option label="HIS同步" value="his" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="search">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
+            </el-form-item>
+          </div>
           <div class="search-date-row">
             <el-form-item label="日期:">
               <el-date-picker
@@ -441,29 +442,34 @@ async function doPre(row) {
   border-radius: 6px;
   padding: 10px 12px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-sizing: border-box;
 }
 .search-form {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
 }
-.search-form :deep(.el-form-item) {
-  margin: 0 10px 6px 0;
-  padding: 0;
+.search-row,
+.search-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  width: 100%;
 }
-.search-form :deep(.el-form-item:last-child) {
-  margin-bottom: 0;
+.search-form :deep(.el-form-item) {
+  margin: 0;
+  padding: 0;
 }
 .search-form :deep(.el-form-item__label) {
   padding-right: 6px;
+  height: 32px;
+  line-height: 32px;
 }
-.search-row-break {
-  flex-basis: 100%;
-  width: 100%;
-  height: 0;
-  margin: 2px 0 0;
+.search-form :deep(.el-form-item__content) {
+  line-height: 32px;
 }
 .search-ctl--dept,
 .search-ctl--tpl { width: 220px; }
@@ -473,21 +479,9 @@ async function doPre(row) {
 .search-form :deep(.search-ctl--src.el-select) {
   width: 160px;
 }
-.search-date-row {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0;
-}
-.search-date-row :deep(.el-form-item) {
-  margin: 0 10px 0 0;
-  display: inline-flex;
-  align-items: center;
-}
 .search-date-row :deep(.el-form-item__content) {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  line-height: 32px;
 }
 .search-ctl--date,
 .search-form :deep(.search-ctl--date.el-input),

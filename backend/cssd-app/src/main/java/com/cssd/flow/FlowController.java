@@ -260,6 +260,17 @@ public class FlowController {
         return ApiResult.ok(recycleWashPackService.pack(body));
     }
 
+    /** 可配包明细：仅已结束且检测合格的清洗单，剩余可配数量>0 */
+    @GetMapping("/pack/packable")
+    public ApiResult<?> packable() {
+        return ApiResult.ok(recycleWashPackService.packableItems());
+    }
+
+    @GetMapping("/pack/{id}/items")
+    public ApiResult<?> packItems(@PathVariable String id) {
+        return ApiResult.ok(recycleWashPackService.packItems(id));
+    }
+
     @PostMapping("/pack/{id}/check")
     public ApiResult<?> packCheck(@PathVariable String id, @RequestBody Map<String, Object> body) {
         return ApiResult.ok(recycleWashPackService.checkPack(id, body));

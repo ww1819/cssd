@@ -57,8 +57,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -913,6 +915,8 @@ public class MdController {
         if (q.getDeptId() != null && !q.getDeptId().isBlank()) {
             w.eq("owner_dept_id", q.getDeptId().trim());
             w.and(x -> x.eq("is_active", 1).or().isNull("is_active"));
+        } else if ("active".equalsIgnoreCase(q.getStatus())) {
+            w.and(x -> x.eq("is_active", 1).or().isNull("is_active"));
         }
         long page = q.getPage() < 1 ? 1 : q.getPage();
         long size = q.getSize() < 1 ? 20 : q.getSize();
@@ -1073,7 +1077,9 @@ public class MdController {
         }
         long page = q.getPage() < 1 ? 1 : q.getPage();
         long size = q.getSize() < 1 ? 20 : q.getSize();
-        return ApiResult.ok(deviceMapper.selectPage(new Page<>(page, size), w));
+        Page<CssdDevice> result = deviceMapper.selectPage(new Page<>(page, size), w);
+        fillDeviceWashPrograms(result.getRecords());
+        return ApiResult.ok(result);
     }
 
     @PostMapping("/devices")
@@ -1094,9 +1100,11 @@ public class MdController {
         resolveDeviceRefs(e);
         boolean creating = e.getId() == null || e.getId().isBlank();
         String code = e.getDeviceCode() == null ? "" : e.getDeviceCode().trim();
+        boolean washDevice = isWashDevice(e);
         if (!creating) {
             CssdDevice old = deviceMapper.selectById(e.getId());
             if (old == null) throw new com.cssd.common.BizException(404, "设备不存在");
+            if (isWashDevice(old)) washDevice = true;
             code = old.getDeviceCode();
             // 保留业务字段，避免台账编辑冲掉
             if (e.getDeviceKind() == null || e.getDeviceKind().isBlank()) e.setDeviceKind(old.getDeviceKind());
@@ -1126,7 +1134,16 @@ public class MdController {
             e.setDeviceStatus("在用");
         }
         e.setDeviceKind(guessDeviceKind(e.getDeviceType(), e.getDeviceName()));
-        return ApiResult.ok(upsert(deviceMapper, e, "device"));
+        if (isWashDevice(e)) washDevice = true;
+        String washProgramName = e.getWashProgramName();
+        CssdDevice saved = upsert(deviceMapper, e, "device");
+        saved.setWashProgramName(washProgramName);
+        if (washDevice) {
+            saved.setDeviceKind("washer");
+        }
+        syncDeviceWashProgram(saved);
+        fillDeviceWashPrograms(List.of(saved));
+        return ApiResult.ok(saved);
     }
 
     /** 按本机构字典回填厂家/供应商/责任人，禁止跨机构引用 */
@@ -1297,6 +1314,115 @@ public class MdController {
         return "washer";
     }
 
+    private static final String DEFAULT_WASH_PROGRAM_CODE = "P-NORMAL";
+    private static final String DEFAULT_WASH_PROGRAM_NAME = "正常清洗";
+
+    private static boolean isWashDevice(CssdDevice d) {
+        if (d == null) return false;
+        String type = d.getDeviceType() == null ? "" : d.getDeviceType();
+        String name = d.getDeviceName() == null ? "" : d.getDeviceName();
+        if (type.contains("清洗") || name.contains("清洗")) return true;
+        if (type.contains("灭菌") || type.contains("封口") || type.contains("干燥")) return false;
+        String kind = d.getDeviceKind() == null ? "" : d.getDeviceKind().trim();
+        if ("washer".equals(kind)) return true;
+        if ("sterilizer".equals(kind) || "sealer".equals(kind)) return false;
+        return "washer".equals(guessDeviceKind(d.getDeviceType(), d.getDeviceName()));
+    }
+
+    private void fillDeviceWashPrograms(List<CssdDevice> devices) {
+        if (devices == null || devices.isEmpty()) return;
+        List<String> ids = devices.stream().map(CssdDevice::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) return;
+        List<CssdDeviceProgram> programs = programMapper.selectList(new QueryWrapper<CssdDeviceProgram>()
+                .in("device_id", ids)
+                .eq("is_active", 1)
+                .orderByAsc("program_code"));
+        Map<String, CssdDeviceProgram> preferred = new HashMap<>();
+        for (CssdDeviceProgram p : programs) {
+            CssdDeviceProgram cur = preferred.get(p.getDeviceId());
+            if (cur == null || DEFAULT_WASH_PROGRAM_NAME.equals(p.getProgramName())) {
+                preferred.put(p.getDeviceId(), p);
+            }
+        }
+        for (CssdDevice d : devices) {
+            CssdDeviceProgram p = preferred.get(d.getId());
+            if (p != null) {
+                d.setWashProgramId(p.getId());
+                d.setWashProgramName(p.getProgramName());
+            } else if (isWashDevice(d)) {
+                d.setWashProgramName(DEFAULT_WASH_PROGRAM_NAME);
+            }
+        }
+    }
+
+    private void syncDeviceWashProgram(CssdDevice device) {
+        if (device == null || device.getId() == null || device.getId().isBlank()) return;
+        if (!isWashDevice(device)) {
+            refreshProgramDeviceSnapshot(device);
+            return;
+        }
+        String name = device.getWashProgramName();
+        if (name == null || name.isBlank()) {
+            name = DEFAULT_WASH_PROGRAM_NAME;
+        }
+        if (!DEFAULT_WASH_PROGRAM_NAME.equals(name.trim())) {
+            throw new com.cssd.common.BizException(400, "清洗程序仅支持：正常清洗");
+        }
+        ensureDefaultWashProgram(device);
+        refreshProgramDeviceSnapshot(device);
+    }
+
+    private CssdDeviceProgram ensureDefaultWashProgram(CssdDevice device) {
+        if (device == null || device.getId() == null || device.getId().isBlank()) return null;
+        if (!isWashDevice(device)) return null;
+        CssdDeviceProgram existing = programMapper.selectOne(new QueryWrapper<CssdDeviceProgram>()
+                .eq("device_id", device.getId())
+                .and(x -> x.eq("program_name", DEFAULT_WASH_PROGRAM_NAME).or().eq("program_code", DEFAULT_WASH_PROGRAM_CODE))
+                .last("LIMIT 1"));
+        if (existing != null) {
+            boolean dirty = false;
+            if (!DEFAULT_WASH_PROGRAM_NAME.equals(existing.getProgramName())) {
+                existing.setProgramName(DEFAULT_WASH_PROGRAM_NAME);
+                existing.setNamePinyin(PinyinCodeUtil.initials(DEFAULT_WASH_PROGRAM_NAME));
+                dirty = true;
+            }
+            if (existing.getIsActive() == null || existing.getIsActive() != 1) {
+                existing.setIsActive(1);
+                dirty = true;
+            }
+            if (dirty) programMapper.updateById(existing);
+            return existing;
+        }
+        CssdDeviceProgram p = new CssdDeviceProgram();
+        p.setId(IdUtils.uuid7());
+        p.setOrgId(device.getOrgId());
+        p.setOrgCode(device.getOrgCode());
+        p.setDeviceId(device.getId());
+        p.setDeviceCode(device.getDeviceCode());
+        p.setDeviceName(device.getDeviceName());
+        p.setDeviceNo(device.getDeviceNo());
+        p.setProgramCode(DEFAULT_WASH_PROGRAM_CODE);
+        p.setProgramName(DEFAULT_WASH_PROGRAM_NAME);
+        p.setNamePinyin(PinyinCodeUtil.initials(DEFAULT_WASH_PROGRAM_NAME));
+        p.setIsActive(1);
+        programMapper.insert(p);
+        changeLog.record("device_program", p.getId(), "create", null, p);
+        return p;
+    }
+
+    private void refreshProgramDeviceSnapshot(CssdDevice device) {
+        List<CssdDeviceProgram> programs = programMapper.selectList(new QueryWrapper<CssdDeviceProgram>()
+                .eq("device_id", device.getId()));
+        for (CssdDeviceProgram p : programs) {
+            p.setOrgId(device.getOrgId());
+            p.setOrgCode(device.getOrgCode());
+            p.setDeviceCode(device.getDeviceCode());
+            p.setDeviceName(device.getDeviceName());
+            p.setDeviceNo(device.getDeviceNo());
+            programMapper.updateById(p);
+        }
+    }
+
     @GetMapping("/programs")
     public ApiResult<?> programs(PageQuery q) {
         QueryWrapper<CssdDeviceProgram> w = new QueryWrapper<CssdDeviceProgram>().orderByAsc("program_code");
@@ -1308,10 +1434,16 @@ public class MdController {
         }
         if (q.getDeviceId() != null) {
             w.eq("device_id", q.getDeviceId());
+            CssdDevice device = deviceMapper.selectById(q.getDeviceId());
+            if (device != null) {
+                requireOrgAccess(device.getOrgId());
+                ensureDefaultWashProgram(device);
+            }
         }
         if (q.getKeyword() != null && !q.getKeyword().isBlank()) {
             w.and(x -> x.like("program_code", q.getKeyword()).or().like("program_name", q.getKeyword()));
         }
+        w.eq("is_active", 1);
         return ApiResult.ok(programMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
