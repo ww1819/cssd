@@ -1,6 +1,7 @@
 package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cssd.common.BizException;
 import com.cssd.infra.entity.CssdDevice;
 import com.cssd.infra.entity.CssdDeviceProgram;
@@ -478,14 +479,21 @@ public class SterMonitorService {
             inst.setIsolateStaffId(user.getStaffId());
             inst.setIsolateStaffNo(user.getStaffNo());
             inst.setIsolateStaffName(user.getStaffName());
+            instanceMapper.updateById(inst);
         } else {
+            instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .set(CssdPackInstance::getIsolateFlag, 0)
+                    .set(CssdPackInstance::getIsolateAt, null)
+                    .set(CssdPackInstance::getIsolateStaffId, null)
+                    .set(CssdPackInstance::getIsolateStaffNo, null)
+                    .set(CssdPackInstance::getIsolateStaffName, null));
             inst.setIsolateFlag(0);
             inst.setIsolateAt(null);
             inst.setIsolateStaffId(null);
             inst.setIsolateStaffNo(null);
             inst.setIsolateStaffName(null);
         }
-        instanceMapper.updateById(inst);
         return inst;
     }
 

@@ -62,19 +62,19 @@
       <div class="kpi-row">
         <div class="kpi-card">
           <div class="kpi-label">在库总数</div>
-          <div class="kpi-value">{{ kpi.total }}</div>
+          <div class="kpi-value">{{ formatCount(kpi.total) }}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">近效期预警</div>
-          <div class="kpi-value">{{ kpi.soon }}</div>
+          <div class="kpi-value">{{ formatCount(kpi.soon) }}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">过期锁定</div>
-          <div class="kpi-value">{{ kpi.expired }}</div>
+          <div class="kpi-value">{{ formatCount(kpi.expired) }}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">隔离待处置</div>
-          <div class="kpi-value">{{ kpi.isolated }}</div>
+          <div class="kpi-value">{{ formatCount(kpi.isolated) }}</div>
         </div>
       </div>
 
@@ -89,32 +89,32 @@
             empty-text="暂无库存记录"
             row-key="id"
           >
-            <el-table-column prop="barcode" label="包条码" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
-            <el-table-column label="包模板" min-width="120" show-overflow-tooltip>
+            <el-table-column prop="barcode" label="包条码" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="templateName" label="包名称" min-width="120" show-overflow-tooltip />
+            <el-table-column label="包模板" min-width="100" show-overflow-tooltip>
               <template #default="{ row }">{{ formatPackCategory(row.packCategory) }}</template>
             </el-table-column>
-            <el-table-column label="灭菌日期" min-width="120" show-overflow-tooltip>
+            <el-table-column label="灭菌日期" min-width="110" show-overflow-tooltip>
               <template #default="{ row }">{{ formatDate(row.sterilizeDate) }}</template>
             </el-table-column>
-            <el-table-column label="失效日期" min-width="120" show-overflow-tooltip>
+            <el-table-column label="失效日期" min-width="110" show-overflow-tooltip>
               <template #default="{ row }">{{ formatDate(row.expireDate) }}</template>
             </el-table-column>
-            <el-table-column label="库位" min-width="100" show-overflow-tooltip>
+            <el-table-column label="库位" min-width="90" show-overflow-tooltip>
               <template #default="{ row }">{{ formatLocation(row) }}</template>
             </el-table-column>
-            <el-table-column prop="sterLoadNo" label="灭菌锅次" min-width="140" show-overflow-tooltip />
-            <el-table-column label="状态" width="96" align="center">
+            <el-table-column prop="sterLoadNo" label="灭菌锅次" min-width="130" show-overflow-tooltip />
+            <el-table-column label="状态" width="88" align="center">
               <template #default="{ row }">
                 <el-tag size="small" effect="dark" :class="'stock-status-tag stock-status-tag--' + stockTone(row)">
                   {{ stockStatusLabel(row) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="入库时间" min-width="150" show-overflow-tooltip>
+            <el-table-column label="入库时间" min-width="140" show-overflow-tooltip>
               <template #default="{ row }">{{ formatStoreAt(row.storedAt || row.releasedAt) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="180" align="center" fixed="right">
+            <el-table-column label="操作" width="170" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button type="primary" link size="small" @click="viewTrace(row)">查看追溯</el-button>
                 <el-button
@@ -186,6 +186,10 @@ const pageSize = ref(10)
 
 function createQuery() {
   return { barcode: '', packName: '', sterLoadNo: '', deviceId: '', status: '', sterDate: '', expireDate: '' }
+}
+
+function formatCount(n) {
+  return Number(n || 0).toLocaleString('zh-CN')
 }
 
 function formatPackCategory(v) {
@@ -265,9 +269,9 @@ const kpi = computed(() => {
   const rows = stockList.value
   return {
     total: rows.length,
-    soon: rows.filter((r) => !isIsolated(r) && isExpireSoon(r)).length,
-    expired: rows.filter((r) => isExpired(r)).length,
-    isolated: rows.filter((r) => isIsolated(r)).length
+    soon: rows.filter((r) => stockTone(r) === 'soon').length,
+    expired: rows.filter((r) => stockTone(r) === 'expired').length,
+    isolated: rows.filter((r) => stockTone(r) === 'isolated').length
   }
 })
 
@@ -326,11 +330,35 @@ async function toggleIsolate(row, isolate) {
   }
 }
 
+async function loadStatus(status) {
+  const size = 200
+  const rows = []
+  let pageNo = 1
+  while (pageNo <= 50) {
+    const res = await http.get('/instances', { params: { page: pageNo, size, status } })
+    const records = res?.data?.records || []
+    rows.push(...records)
+    const total = Number(res?.data?.total || 0)
+    if (rows.length >= total || records.length < size) break
+    pageNo += 1
+  }
+  return rows
+}
+
 async function reload() {
   listLoading.value = true
   try {
-    const res = await http.get('/instances', { params: { page: 1, size: 500 } })
-    list.value = res?.data?.records || []
+    const [storedRows, releasedRows] = await Promise.all([
+      loadStatus('stored'),
+      loadStatus('released')
+    ])
+    const seen = new Set()
+    list.value = [...storedRows, ...releasedRows].filter((row) => {
+      const id = String(row?.id || '')
+      if (!id || seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
   } catch (e) {
     list.value = []
     ElMessage.error(e?.message || '库存查询加载失败')
@@ -343,7 +371,7 @@ onMounted(async () => {
   try {
     const [devRes, cfgRes] = await Promise.all([
       http.get('/md/devices', { params: { page: 1, size: 500 } }),
-      http.get('/configs').catch(() => ({ data: {} }))
+      http.get('/sys/configs').catch(() => ({ data: {} }))
     ])
     devices.value = (devRes?.data?.records || []).filter((d) => {
       const kind = String(d.deviceKind || d.deviceType || d.deviceName || '')
@@ -409,7 +437,7 @@ onMounted(async () => {
 .search-form :deep(.search-ctl.el-input),
 .search-form :deep(.search-ctl.el-select),
 .search-form :deep(.search-ctl.el-date-editor) {
-  width: 148px;
+  width: 138px;
 }
 .search-actions {
   margin-left: auto !important;
@@ -458,6 +486,24 @@ onMounted(async () => {
 .detail-table-wrap :deep(.el-scrollbar__wrap) {
   overflow-x: auto !important;
 }
+.detail-table-wrap :deep(.el-scrollbar__bar.is-horizontal) {
+  height: 12px !important;
+  opacity: 1 !important;
+  display: block !important;
+}
+.detail-table-wrap :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb) {
+  background: #8b939e;
+  opacity: 1 !important;
+}
+.detail-table-wrap :deep(.el-scrollbar__bar.is-horizontal:hover .el-scrollbar__thumb),
+.detail-table-wrap :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb:hover) {
+  background: #6b7280;
+  opacity: 1 !important;
+}
+.detail-table-wrap :deep(.el-scrollbar__wrap)::-webkit-scrollbar,
+.detail-table-wrap :deep(.el-table__body-wrapper)::-webkit-scrollbar {
+  height: 12px;
+}
 .detail-table :deep(.el-table__header th.el-table__cell) {
   background: #d6e4ff !important;
   color: #1f2a37;
@@ -479,6 +525,8 @@ onMounted(async () => {
   border: 0 !important;
   font-weight: 600;
   min-width: 52px;
+  border-radius: 999px;
+  padding: 0 10px;
 }
 .stock-status-tag--normal {
   color: #fff !important;
