@@ -4,11 +4,11 @@
       <div class="search-box">
         <el-form :inline="true" class="search-form" @submit.prevent="searchList">
           <div class="search-row">
-            <el-form-item label="条码">
+            <el-form-item label="单号">
               <el-input
                 v-model="query.keyword"
                 clearable
-                placeholder="条码 / 包编码 / 包名称"
+                placeholder="单号 / 包编码 / 包名称"
                 class="search-ctl search-ctl--bill"
                 @keyup.enter="searchList"
               />
@@ -57,7 +57,7 @@
 
       <div class="action-box">
         <el-button type="primary" @click="openCreateDialog">新建包装登记</el-button>
-        <el-button type="success" :disabled="!selectedPacked.length" @click="checkSelectedPacked">核包通过</el-button>
+        <el-button v-if="isPackQc" type="success" :disabled="!selectedPacked.length" @click="checkSelectedPacked">核包通过</el-button>
         <el-button :icon="Refresh" @click="reload">刷新</el-button>
       </div>
 
@@ -74,15 +74,15 @@
       >
         <template #header>
           <div class="add-dialog-hd">
-            <span class="add-dialog-title">新建包装登记</span>
+            <span class="add-dialog-title">{{ editingPackId ? '修改包装登记' : '新建包装登记' }}</span>
             <button type="button" class="add-dialog-close" title="关闭" @click="createVisible = false">关闭</button>
           </div>
         </template>
         <div class="add-dialog-main" v-loading="createLoading">
           <div class="add-search-box">
             <el-form :inline="true" class="add-form-grid add-form-grid--compact" @submit.prevent>
-              <el-form-item label="条码">
-                <el-input v-model="form.barcode" disabled placeholder="提交后自动生成" class="add-field add-field--bill" />
+              <el-form-item label="单号">
+                <el-input v-model="form.barcode" disabled :placeholder="editingPackId ? '' : '提交后自动生成'" class="add-field add-field--bill" />
               </el-form-item>
               <el-form-item label="配包时间">
                 <el-input :model-value="form.packedAt" disabled class="add-field add-field--datetime" />
@@ -102,8 +102,15 @@
                   <el-option v-for="m in packMaterialOptions" :key="m" :label="m" :value="m" />
                 </el-select>
               </el-form-item>
-              <el-form-item label="灭菌方式">
-                <el-input :model-value="formatSterMethod(activePack?.sterMethod)" disabled placeholder="选择包后带出" class="add-field add-field--mode" />
+              <el-form-item label="灭菌设备">
+                <el-select v-model="form.deviceId" filterable clearable placeholder="请选择灭菌设备" class="add-field add-field--device">
+                  <el-option
+                    v-for="d in packDeviceOptions"
+                    :key="d.id"
+                    :label="formatDeviceLabel(d)"
+                    :value="d.id"
+                  />
+                </el-select>
               </el-form-item>
               <div class="add-form-row-break" />
               <el-form-item label="清洗单号">
@@ -114,13 +121,13 @@
               </el-form-item>
               <el-form-item label="本次数量">
                 <el-input-number
-                  v-if="activePack"
+                  v-if="activePack && !editingPackId"
                   v-model="activePack.packQty"
                   :min="1"
                   :max="activePack.remainQty || 1"
                   class="add-field add-field--qty"
                 />
-                <el-input v-else model-value="" disabled class="add-field add-field--qty" />
+                <el-input v-else :model-value="activePack ? String(activePack.packQty || 1) : ''" disabled class="add-field add-field--qty" />
               </el-form-item>
               <el-form-item label="包重量kg">
                 <el-input-number
@@ -145,7 +152,7 @@
               </el-form-item>
             </el-form>
           </div>
-          <div class="add-action-box">
+          <div v-if="!editingPackId" class="add-action-box">
             <el-button type="primary" :icon="Plus" @click="openManualPackDialog">手工新增包</el-button>
             <el-button type="primary" :icon="Plus" @click="openRefBillDialog">引用清洗单</el-button>
           </div>
@@ -183,7 +190,7 @@
                   <el-table-column label="数量" width="70" align="center">
                     <template #default="{ row }">{{ row.packQty || 1 }}</template>
                   </el-table-column>
-                  <el-table-column label="操作" width="70" align="center" fixed="right">
+                  <el-table-column v-if="!editingPackId" label="操作" width="70" align="center" fixed="right">
                     <template #default="{ row }">
                       <el-button type="danger" link size="small" @click.stop="removeLinkedPack(row.id)">移除</el-button>
                     </template>
@@ -227,7 +234,7 @@
         </div>
         <template #footer>
           <div class="add-dialog-ft">
-            <el-button type="primary" :loading="saving" @click="submitPack">配包提交</el-button>
+            <el-button type="primary" :loading="saving" @click="submitPack">{{ editingPackId ? '保存' : '配包提交' }}</el-button>
             <el-button :icon="Close" @click="createVisible = false">取消</el-button>
           </div>
         </template>
@@ -362,7 +369,7 @@
         </template>
         <div class="add-dialog-main" v-loading="refBillLoading">
           <div class="add-action-box">
-            <span class="manage-view-hint">仅已结束且检测合格的清洗单可引用；已配完的不可再选，进行中的不能打包</span>
+            <span class="manage-view-hint">状态为已清洗、未清洗、清洗中。仅已清洗且检测合格的清洗单可勾选，未清洗和清洗中不能打包</span>
             <el-button size="small" :icon="Refresh" @click="loadRefBillCandidates">刷新</el-button>
           </div>
           <div class="add-dialog-table-wrap">
@@ -372,7 +379,7 @@
               border
               height="100%"
               class="detail-table add-draft-table"
-              empty-text="暂无已结束且检测合格的清洗单"
+              empty-text="暂无可引用的清洗单"
               @selection-change="onRefBillSelectionChange"
             >
               <el-table-column type="selection" width="48" align="center" header-align="center" fixed :selectable="refBillSelectable" />
@@ -392,7 +399,7 @@
               </el-table-column>
               <el-table-column label="状态" width="96" align="center" header-align="center">
                 <template #default="{ row }">
-                  <el-tag :type="refStatusTagType(billRefStatus(row))" size="small" effect="light">{{ billRefStatus(row) }}</el-tag>
+                  <el-tag :type="refStatusTagType(billWashStatus(row))" size="small" effect="light">{{ billWashStatus(row) }}</el-tag>
                 </template>
               </el-table-column>
               <el-table-column label="完成时间" min-width="160" show-overflow-tooltip>
@@ -429,14 +436,11 @@
         <div class="add-dialog-main" v-loading="viewLoading">
           <div class="add-search-box">
             <el-form :inline="true" class="add-form-grid add-form-grid--compact">
-              <el-form-item label="条码">
+              <el-form-item label="单号">
                 <el-input :model-value="viewRow?.barcode || ''" disabled class="add-field add-field--bill" />
               </el-form-item>
-              <el-form-item label="包名称">
-                <el-input :model-value="viewRow?.templateName || ''" disabled class="add-field add-field--tpl" />
-              </el-form-item>
-              <el-form-item label="状态">
-                <el-input :model-value="formatStatus(viewRow?.status)" disabled class="add-field add-field--sm" />
+              <el-form-item label="配包时间">
+                <el-input :model-value="formatCreatedAt(viewRow?.packedAt)" disabled class="add-field add-field--datetime" />
               </el-form-item>
               <el-form-item label="包装人员">
                 <el-input :model-value="viewRow?.packerName || ''" disabled class="add-field add-field--staff" />
@@ -444,14 +448,21 @@
               <el-form-item label="复核人员">
                 <el-input :model-value="viewRow?.reviewerName || ''" disabled class="add-field add-field--staff" />
               </el-form-item>
-              <el-form-item label="核包人">
-                <el-input :model-value="viewRow?.checkerName || ''" disabled class="add-field add-field--staff" />
-              </el-form-item>
               <el-form-item label="包装材料">
                 <el-input :model-value="viewRow?.materialName || ''" disabled class="add-field add-field--pack" />
               </el-form-item>
-              <el-form-item label="灭菌方式">
-                <el-input :model-value="formatSterMethod(viewRow?.sterMethod)" disabled class="add-field add-field--mode" />
+              <el-form-item label="灭菌设备">
+                <el-input :model-value="formatPackDevice(viewRow)" disabled class="add-field add-field--device" />
+              </el-form-item>
+              <div class="add-form-row-break" />
+              <el-form-item label="清洗单号">
+                <el-input :model-value="viewRow?.washBatchNo || viewPack?.washBatchNo || ''" disabled class="add-field add-field--bill" />
+              </el-form-item>
+              <el-form-item label="包名称">
+                <el-input :model-value="viewPack?.name || viewRow?.templateName || ''" disabled class="add-field add-field--tpl" />
+              </el-form-item>
+              <el-form-item label="本次数量">
+                <el-input :model-value="String(viewPack?.packQty || 1)" disabled class="add-field add-field--qty" />
               </el-form-item>
               <el-form-item label="包重量kg">
                 <el-input :model-value="formatPackWeight(viewRow?.packWeightKg)" disabled class="add-field add-field--qty" />
@@ -459,37 +470,153 @@
               <el-form-item label="包装状态">
                 <el-input :model-value="formatPackResult(viewRow?.packResult)" disabled class="add-field add-field--mode" />
               </el-form-item>
-              <el-form-item label="配包时间">
-                <el-input :model-value="formatCreatedAt(viewRow?.packedAt)" disabled class="add-field add-field--datetime" />
-              </el-form-item>
-              <el-form-item label="清洗单号">
-                <el-input :model-value="viewRow?.washBatchNo || ''" disabled class="add-field add-field--bill" />
+              <el-form-item label="备注" class="add-form-remark">
+                <el-input :model-value="viewRow?.remark || ''" disabled class="add-field-remark" />
               </el-form-item>
             </el-form>
           </div>
-          <div class="add-dialog-table-wrap">
-            <el-table :data="viewItems" border height="100%" class="detail-table add-draft-table" empty-text="暂无包内明细">
-              <el-table-column type="index" label="序号" width="64" align="center" />
-              <el-table-column prop="instrumentCode" label="产品编码" min-width="120" show-overflow-tooltip />
-              <el-table-column prop="instrumentName" label="产品名称" min-width="140" show-overflow-tooltip />
-              <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
-              <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
-              <el-table-column prop="unitName" label="单位" width="70" align="center" show-overflow-tooltip />
-              <el-table-column prop="qty" label="数量" width="70" align="center" />
-              <el-table-column prop="actualQty" label="实点数量" width="90" align="center" />
-              <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
-              <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
-            </el-table>
+          <div class="pack-cfg-body bill-detail-body">
+            <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill">
+              <div class="add-dialog-table-wrap">
+                <el-table
+                  ref="viewLinkedTableRef"
+                  :data="viewLinkedPacks"
+                  border
+                  height="100%"
+                  class="detail-table add-draft-table"
+                  empty-text="暂无包明细"
+                  highlight-current-row
+                  @row-click="onViewLinkedPackClick"
+                  @current-change="onViewLinkedCurrentChange"
+                >
+                  <el-table-column label="加急" width="58" align="center" header-align="center">
+                    <template #default="{ row }">
+                      <el-checkbox :model-value="!!row.urgent" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="感染" width="58" align="center" header-align="center">
+                    <template #default="{ row }">
+                      <el-checkbox :model-value="!!row.infect" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="code" label="包编码" min-width="100" show-overflow-tooltip />
+                  <el-table-column prop="name" label="包名称" min-width="120" show-overflow-tooltip />
+                  <el-table-column label="包类别" min-width="100" show-overflow-tooltip>
+                    <template #default="{ row }">{{ formatPackCategory(row.category) || row.category || '' }}</template>
+                  </el-table-column>
+                  <el-table-column prop="dept" label="科室" min-width="100" show-overflow-tooltip />
+                  <el-table-column prop="washBatchNo" label="清洗单号" min-width="140" show-overflow-tooltip />
+                  <el-table-column label="数量" width="70" align="center">
+                    <template #default="{ row }">{{ row.packQty || 1 }}</template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
+            <div class="pack-cfg-main">
+              <div class="add-dialog-table-wrap">
+                <el-table
+                  :data="viewLinkedActiveProducts"
+                  border
+                  height="100%"
+                  class="detail-table add-draft-table"
+                  empty-text="请选择左侧包查看明细"
+                >
+                  <el-table-column type="index" label="序号" width="64" align="center" />
+                  <el-table-column prop="instrumentCode" label="产品编码" min-width="110" show-overflow-tooltip />
+                  <el-table-column prop="instrumentName" label="产品名称" min-width="130" show-overflow-tooltip />
+                  <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
+                  <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
+                  <el-table-column prop="unitName" label="单位" width="70" align="center" show-overflow-tooltip />
+                  <el-table-column prop="qty" label="数量" width="70" align="center" />
+                  <el-table-column prop="actualQty" label="实点数量" width="90" align="center" />
+                  <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+                  <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+                </el-table>
+              </div>
+              <div v-if="viewPackImages.length" class="pack-graph-box">
+                <span class="pack-graph-label">配包图谱</span>
+                <img :src="viewPackImages[viewGraphIndex].dataUrl" alt="配包图谱" class="pack-graph-img" />
+                <el-button v-if="viewPackImages.length > 1" size="small" @click="shiftViewPackGraph(-1)">上一张</el-button>
+                <el-button v-if="viewPackImages.length > 1" size="small" @click="shiftViewPackGraph(1)">下一张</el-button>
+              </div>
+            </div>
           </div>
         </div>
         <template #footer>
           <div class="add-dialog-ft">
             <el-button
-              v-if="normalizeStatus(viewRow?.status) === 'packed'"
+              v-if="isPackQc && normalizeStatus(viewRow?.status) === 'packed'"
               type="success"
               @click="check(viewRow, 1)"
             >核包通过</el-button>
             <el-button :icon="Close" @click="viewVisible = false">取消</el-button>
+          </div>
+        </template>
+      </el-dialog>
+
+      <el-dialog
+        v-model="printVisible"
+        destroy-on-close
+        :show-close="false"
+        :append-to-body="false"
+        :append-to="packPanelRef || 'body'"
+        :close-on-click-modal="false"
+        modal-class="pack-print-modal"
+        class="add-item-dialog pack-print-dialog"
+        @closed="resetPrintDialog"
+      >
+        <template #header>
+          <div class="add-dialog-hd">
+            <span class="add-dialog-title">标签预览</span>
+            <button type="button" class="add-dialog-close" title="关闭" @click="printVisible = false">关闭</button>
+          </div>
+        </template>
+        <div class="pack-print-body">
+          <div ref="packLabelRef" class="pack-label-card">
+            <div class="pack-label-title">无菌物品包</div>
+            <div class="pack-label-main">
+              <div class="pack-label-qr-wrap">
+                <img v-if="printQrUrl" :src="printQrUrl" alt="包条码" class="pack-label-qr" />
+                <div class="pack-label-qr-tip">扫码追溯</div>
+              </div>
+              <div class="pack-label-fields">
+                <div v-for="(col, colIndex) in printLabelColumns" :key="colIndex" class="pack-label-col">
+                  <div v-for="item in col" :key="item.label" class="pack-label-row">
+                    <span>{{ item.label }}</span>
+                    <b :class="{ 'pack-label-expire': item.expire }">{{ item.value }}</b>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="pack-label-foot">
+              <span>装载号：{{ printRow?.sterLoadNo || '' }}</span>
+              <span>器械数量：{{ printItemCount }}件</span>
+              <span class="pack-label-quality">
+                质量状态：
+                <em :class="printQualityClass(printRow)">{{ formatPackResult(printRow?.packResult) || '' }}</em>
+              </span>
+            </div>
+          </div>
+          <el-form label-width="84px" class="pack-print-form" @submit.prevent>
+            <el-form-item label="标签模板">
+              <el-select v-model="printTemplateName" class="pack-print-ctl">
+                <el-option label="常规包标准标签" value="常规包标准标签" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="打印机">
+              <el-select v-model="printPrinterName" class="pack-print-ctl">
+                <el-option label="标签打印机-01" value="标签打印机-01" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="打印份数">
+              <el-input-number v-model="printCopies" :min="1" :max="20" class="pack-print-copies" />
+            </el-form-item>
+          </el-form>
+        </div>
+        <template #footer>
+          <div class="add-dialog-ft">
+            <el-button type="primary" :loading="printSaving" @click="confirmPrintLabel">打印</el-button>
+            <el-button @click="printVisible = false">取消</el-button>
           </div>
         </template>
       </el-dialog>
@@ -504,12 +631,13 @@
             class="detail-table"
             empty-text="暂无包装登记"
             @selection-change="onSelectionChange"
+            @sort-change="onListSortChange"
           >
             <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
             <el-table-column type="index" label="序号" width="64" align="center" :index="itemIndex" fixed />
-            <el-table-column prop="barcode" label="条码" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="barcode" label="单号" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="templateCode" label="包编码" min-width="110" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="templateName" label="包名称" min-width="140" sortable="custom" show-overflow-tooltip />
             <el-table-column prop="packerName" label="包装人员" min-width="100" show-overflow-tooltip />
             <el-table-column prop="reviewerName" label="复核人员" min-width="100" show-overflow-tooltip />
             <el-table-column prop="checkerName" label="核包人" min-width="100" show-overflow-tooltip />
@@ -529,13 +657,20 @@
             </el-table-column>
             <el-table-column label="操作" width="280" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button type="primary" link size="small" @click="viewInstance(row)">查看</el-button>
+                <el-button
+                  v-if="normalizeStatus(row.status) === 'packed'"
+                  type="primary"
+                  link
+                  size="small"
+                  @click="editInstance(row)"
+                >修改</el-button>
+                <el-button v-else type="primary" link size="small" @click="viewInstance(row)">查看</el-button>
                 <template v-if="normalizeStatus(row.status) === 'packed'">
-                  <el-button type="success" link size="small" @click="check(row, 1)">核包通过</el-button>
-                  <el-button type="warning" link size="small" @click="check(row, 0)">不通过</el-button>
+                  <el-button v-if="isPackQc" type="success" link size="small" @click="check(row, 1)">核包通过</el-button>
+                  <el-button v-if="isPackQc" type="warning" link size="small" @click="check(row, 0)">不通过</el-button>
                   <el-button type="danger" link size="small" @click="voidRow(row)">作废</el-button>
                 </template>
-                <el-button link size="small" @click="print(row, 'process')">过程签</el-button>
+                <el-button v-if="canPrintLabel(row)" type="primary" link size="small" @click="openPrintDialog(row)">打印</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -557,9 +692,13 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Check, Close, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+
+const route = useRoute()
+const isPackQc = computed(() => route.path === '/pack-qc' || route.meta?.packQc === true)
 
 const packPanelRef = ref(null)
 const list = ref([])
@@ -570,14 +709,54 @@ const pageSize = ref(10)
 const templates = ref([])
 const packableItems = ref([])
 const staffs = ref([])
+const devices = ref([])
 const packMaterialOptions = ['纸塑', '无纺布', '硬质容器']
 const createVisible = ref(false)
 const createLoading = ref(false)
 const saving = ref(false)
+const editingPackId = ref('')
 const viewVisible = ref(false)
 const viewLoading = ref(false)
 const viewRow = ref(null)
-const viewItems = ref([])
+const viewLinkedPacks = ref([])
+const viewLinkedActiveId = ref('')
+const viewLinkedTableRef = ref(null)
+const viewGraphIndex = ref(0)
+const printVisible = ref(false)
+const printSaving = ref(false)
+const printRow = ref(null)
+const printCopies = ref(1)
+const printTemplateName = ref('常规包标准标签')
+const printPrinterName = ref('标签打印机-01')
+const packLabelRef = ref(null)
+const printQrUrl = computed(() => packQrUrl(printRow.value?.barcode))
+const printItemCount = ref(0)
+const printLabelColumns = computed(() => {
+  const row = printRow.value || {}
+  return [
+    [
+      { label: '包名称：', value: row.templateName || '' },
+      { label: '包编码：', value: row.templateCode || '' },
+      { label: '包装批次：', value: row.barcode || '' },
+      { label: '申领科室：', value: printDeptName(row) },
+      { label: '手术台次：', value: printSurgerySeq(row) },
+      { label: '灭菌方式：', value: formatPrintSterMethod(row.sterMethod) }
+    ],
+    [
+      { label: '包装材料：', value: row.materialName || '' },
+      { label: '包装人：', value: row.packerName || '' },
+      { label: '复核人：', value: row.reviewerName || '' },
+      { label: '灭菌批次：', value: row.sterLoadNo || '' },
+      { label: '灭菌日期：', value: formatExpireDate(row.sterilizeDate) },
+      { label: '失效日期：', value: formatExpireDate(row.expireDate), expire: true }
+    ]
+  ]
+})
+const viewPack = computed(() =>
+  (viewLinkedPacks.value || []).find((x) => x.id === viewLinkedActiveId.value) || null
+)
+const viewLinkedActiveProducts = computed(() => viewPack.value?.products || [])
+const viewPackImages = computed(() => toImageList(viewPack.value?.imageUrl))
 const linkedPacks = ref([])
 const linkedActiveId = ref('')
 const linkedTableRef = ref(null)
@@ -631,6 +810,8 @@ function createQuery() {
 }
 const query = ref(createQuery())
 const appliedQuery = ref(createQuery())
+const listSortProp = ref('')
+const listSortOrder = ref('')
 const form = ref(createForm())
 
 const selectedPacked = computed(() =>
@@ -640,6 +821,8 @@ const selectedPacked = computed(() =>
 const activePack = computed(() =>
   (linkedPacks.value || []).find((x) => x.id === linkedActiveId.value) || null
 )
+
+const packDeviceOptions = computed(() => devices.value || [])
 
 const linkedActiveProducts = computed(() => activePack.value?.products || [])
 
@@ -691,7 +874,20 @@ const filteredList = computed(() => {
   if (q.status) {
     rows = rows.filter((r) => normalizeStatus(r.status) === normalizeStatus(q.status))
   }
-  return [...rows].sort((a, b) => {
+  const listRows = [...rows]
+  if (listSortProp.value && listSortOrder.value) {
+    const dir = listSortOrder.value === 'ascending' ? 1 : -1
+    const prop = listSortProp.value
+    listRows.sort((a, b) => {
+      const cmp = String(a?.[prop] ?? '').localeCompare(String(b?.[prop] ?? ''), 'zh-CN', {
+        numeric: true,
+        sensitivity: 'base'
+      })
+      return cmp === 0 ? 0 : cmp * dir
+    })
+    return listRows
+  }
+  return listRows.sort((a, b) => {
     const ta = Date.parse(a?.packedAt || a?.createdAt || '') || 0
     const tb = Date.parse(b?.packedAt || b?.createdAt || '') || 0
     return tb - ta
@@ -723,6 +919,19 @@ function statusTagType(v) {
   if (s === 'voided' || s === 'ster_failed') return 'info'
   if (s === 'recycled') return 'info'
   return ''
+}
+
+function formatExpireDate(v) {
+  if (!v) return ''
+  const s = String(v)
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
+  return formatCreatedAt(v).slice(0, 10)
+}
+
+function packQrUrl(code) {
+  const text = String(code || '').trim()
+  if (!text) return ''
+  return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(text)}`
 }
 
 function formatCreatedAt(v) {
@@ -761,9 +970,57 @@ function formatPackCategory(v) {
 
 function formatSterMethod(v) {
   const s = String(v || '').trim().toLowerCase()
+  if (s === 'normal' || s === '常温') return '常温'
   if (s === 'high' || s === '高温') return '高温'
   if (s === 'low' || s === '低温') return '低温'
   return v || ''
+}
+
+function formatDeviceLabel(d) {
+  return [d?.deviceCode, d?.deviceName].filter(Boolean).join(' ') || d?.deviceNo || d?.id || ''
+}
+
+function formatPackDevice(row) {
+  if (!row) return ''
+  const hit = (devices.value || []).find((d) => d.id === row.deviceId)
+  if (hit) return formatDeviceLabel(hit)
+  return [row.deviceCode, row.deviceName].filter(Boolean).join(' ') || row.deviceNo || ''
+}
+
+function formatPrintSterMethod(v) {
+  const s = String(v || '').trim().toLowerCase()
+  if (!s) return ''
+  if (s === 'normal' || s === '常温') return '常温'
+  if (s === 'high' || s === '高温' || s.includes('蒸汽')) return '压力蒸汽灭菌'
+  if (s === 'low' || s === '低温') return '低温灭菌'
+  return v || ''
+}
+
+function printDeptName(row) {
+  return row?.ownerDeptName || row?.locDeptName || ''
+}
+
+function printSurgerySeq(row) {
+  return row?.surgeryCode || row?.surgeryName || ''
+}
+
+function printQualityClass(row) {
+  const text = formatPackResult(row?.packResult)
+  if (text === '合格') return 'is-pass'
+  if (text === '不合格') return 'is-fail'
+  return ''
+}
+
+const printableStatus = new Set([
+  'checked', 'in_ster', 'ster_done', 'ster_failed', 'released',
+  'stored', 'distributed', 'received', 'recycled'
+])
+
+function canPrintLabel(row) {
+  const status = normalizeStatus(row?.status)
+  if (!row?.barcode || status === 'packed' || status === 'voided') return false
+  if (printableStatus.has(status)) return true
+  return !!(row?.checkedAt || row?.checkerName)
 }
 
 function isPackEnabled(row) {
@@ -874,6 +1131,7 @@ function createForm() {
     packerName: currentStaffName(),
     reviewerId: '',
     materialName: '',
+    deviceId: '',
     packWeightKg: null,
     packResult: 'pass',
     remark: ''
@@ -882,6 +1140,12 @@ function createForm() {
 
 function onSelectionChange(rows) {
   selected.value = rows || []
+}
+
+function onListSortChange({ prop, order }) {
+  listSortProp.value = prop || ''
+  listSortOrder.value = order || ''
+  page.value = 1
 }
 
 function searchList() {
@@ -970,6 +1234,7 @@ function findUnusedPackable(templateId) {
     used[key] = (used[key] || 0) + Number(pack.packQty || 1)
   }
   return (packableItems.value || []).find((it) => {
+    if (!isWashItemPackReady(it)) return false
     if (templateId && it.templateId !== templateId) return false
     const remain = Number(it.remainQty || 0) - Number(used[it.washItemId || it.id] || 0)
     return remain > 0
@@ -977,6 +1242,7 @@ function findUnusedPackable(templateId) {
 }
 
 async function openCreateDialog() {
+  editingPackId.value = ''
   createVisible.value = true
   createLoading.value = true
   form.value = createForm()
@@ -992,6 +1258,7 @@ async function openCreateDialog() {
 }
 
 function resetCreateForm() {
+  editingPackId.value = ''
   form.value = createForm()
   linkedPacks.value = []
   linkedActiveId.value = ''
@@ -1066,43 +1333,64 @@ async function submitPack() {
     ElMessage.warning('包重量不能为负数')
     return
   }
-  for (const pack of linkedPacks.value) {
-    if (!pack.washItemId && !pack.recycleItemId) {
-      ElMessage.warning(`「${pack.name || pack.code}」缺少已清洗完成的来源明细`)
-      return
-    }
-    const qty = Number(pack.packQty || 1)
-    if (qty < 1 || qty > Number(pack.remainQty || 1)) {
-      ElMessage.warning(`「${pack.name || pack.code}」本次数量须在 1～剩余可配数量之间`)
-      return
+  if (!editingPackId.value) {
+    for (const pack of linkedPacks.value) {
+      if (!pack.washItemId && !pack.recycleItemId) {
+        ElMessage.warning(`「${pack.name || pack.code}」缺少已清洗完成的来源明细`)
+        return
+      }
+      const qty = Number(pack.packQty || 1)
+      if (qty < 1 || qty > Number(pack.remainQty || 1)) {
+        ElMessage.warning(`「${pack.name || pack.code}」本次数量须在 1～剩余可配数量之间`)
+        return
+      }
     }
   }
   saving.value = true
   try {
-    const barcodes = []
-    for (const pack of linkedPacks.value) {
-      const res = await http.post('/pack', {
-        templateId: pack.templateId,
-        washItemId: pack.washItemId || '',
-        washBatchId: pack.washBatchId || '',
-        recycleItemId: pack.recycleItemId || '',
-        qty: Number(pack.packQty || 1),
-        actualQty: actualQtyMap(pack.products),
+    if (editingPackId.value) {
+      const pack = linkedPacks.value[0]
+      await http.post('/pack/' + editingPackId.value + '/update', {
         packerId: form.value.packerId,
         reviewerId: form.value.reviewerId || '',
         materialName: form.value.materialName,
+        deviceId: form.value.deviceId || '',
         packWeightKg: form.value.packWeightKg,
         packResult: form.value.packResult,
-        remark: form.value.remark || ''
+        remark: form.value.remark || '',
+        items: (pack?.products || []).map((p) => ({
+          id: p.id,
+          actualQty: Number(p.actualQty ?? p.qty ?? 0)
+        }))
       })
-      if (res?.data?.barcode) barcodes.push(res.data.barcode)
+      ElMessage.success('修改已保存')
+    } else {
+      const barcodes = []
+      for (const pack of linkedPacks.value) {
+        const res = await http.post('/pack', {
+          templateId: pack.templateId,
+          washItemId: pack.washItemId || '',
+          washBatchId: pack.washBatchId || '',
+          recycleItemId: pack.recycleItemId || '',
+          qty: Number(pack.packQty || 1),
+          actualQty: actualQtyMap(pack.products),
+          packerId: form.value.packerId,
+          reviewerId: form.value.reviewerId || '',
+          materialName: form.value.materialName,
+          deviceId: form.value.deviceId || '',
+          packWeightKg: form.value.packWeightKg,
+          packResult: form.value.packResult,
+          remark: form.value.remark || ''
+        })
+        if (res?.data?.barcode) barcodes.push(res.data.barcode)
+      }
+      ElMessage.success(barcodes.length ? `已配包 ${barcodes.length} 件` : '已配包')
     }
-    ElMessage.success(barcodes.length ? `已配包 ${barcodes.length} 件` : '已配包')
     createVisible.value = false
     await reload()
     page.value = 1
   } catch (e) {
-    ElMessage.error(e?.message || '配包失败')
+    ElMessage.error(e?.message || (editingPackId.value ? '修改失败' : '配包失败'))
   } finally {
     saving.value = false
   }
@@ -1277,32 +1565,50 @@ function onRefBillSelectionChange(rows) {
   refBillSelected.value = rows || []
 }
 
-function billRemainQty(row) {
-  return (row?.packs || []).reduce((sum, pack) => sum + Math.max(0, Number(pack?.remainQty || 0)), 0)
+function normalizeWashBatchStatus(v) {
+  return String(v || '').trim().toLowerCase()
 }
 
-function billRefStatus(row) {
+function billWashStatus(row) {
+  const labeled = String(row?.washStatus || '').trim()
+  if (labeled === '已清洗' || labeled === '未清洗' || labeled === '清洗中') return labeled
+  const status = normalizeWashBatchStatus(row?.batchStatus)
+  if (status === 'draft') return '未清洗'
+  if (status === 'running') return '清洗中'
+  if (status === 'finished' || status === 'done') return '已清洗'
   const packs = row?.packs || []
-  if (!packs.length) return '未引用'
-  if (billRemainQty(row) <= 0) return '已配完'
-  let n = 0
-  for (const pack of packs) {
-    if (linkedPackIds.value.has(pack.washItemId || pack.id)) n += 1
+  if (packs.length) return billWashStatus(packs[0])
+  return labeled || '未清洗'
+}
+
+function isWashItemPackReady(it) {
+  if (!it) return false
+  if (it.packReady === true || it.packReady === 'true') {
+    return Number(it.remainQty || 0) > 0
   }
-  if (n <= 0) return '未引用'
-  if (n >= packs.length) return '已引用'
-  return '部分引用'
+  const status = normalizeWashBatchStatus(it.batchStatus)
+  const finished = status === 'finished' || status === 'done' || it.washStatus === '已清洗'
+  const passed = String(it.checkResult || '').trim().toLowerCase() === 'pass'
+  return finished && passed && Number(it.remainQty || 0) > 0
+}
+
+function billAlreadyLinked(row) {
+  const packs = row?.packs || []
+  if (!packs.length) return false
+  return packs.every((pack) => linkedPackIds.value.has(pack.washItemId || pack.id))
 }
 
 function refStatusTagType(status) {
-  if (status === '已引用' || status === '已配完') return 'success'
-  if (status === '部分引用') return 'warning'
+  if (status === '已清洗') return 'success'
+  if (status === '清洗中') return 'warning'
   return 'info'
 }
 
 function refBillSelectable(row) {
-  const status = billRefStatus(row)
-  return status !== '已引用' && status !== '已配完'
+  if (billWashStatus(row) !== '已清洗') return false
+  if (String(row?.checkResult || row?.packs?.[0]?.checkResult || '').trim().toLowerCase() !== 'pass') return false
+  if (billAlreadyLinked(row)) return false
+  return true
 }
 
 async function loadRefBillCandidates() {
@@ -1318,7 +1624,10 @@ async function loadRefBillCandidates() {
           id: billId,
           billNo: it.washBatchNo || '',
           deviceName: [it.deviceNo, it.deviceName].filter(Boolean).join(' ') || '',
-          finishedAt: it.finishedAt || '',
+          finishedAt: it.finishedAt || it.createdAt || '',
+          batchStatus: it.batchStatus || '',
+          checkResult: it.checkResult || '',
+          washStatus: it.washStatus || '',
           packs: []
         })
       }
@@ -1344,7 +1653,7 @@ async function loadRefBillCandidates() {
 async function confirmRefBills() {
   const picked = (refBillSelected.value || []).filter((row) => refBillSelectable(row))
   if (!picked.length) {
-    ElMessage.warning('请先勾选未配完的清洗单')
+    ElMessage.warning('请先勾选已清洗且检测合格的清洗单')
     return
   }
   const exist = new Set((linkedPacks.value || []).map((x) => x.washItemId || x.id).filter(Boolean))
@@ -1352,13 +1661,13 @@ async function confirmRefBills() {
   for (const bill of picked) {
     for (const it of bill.packs || []) {
       const rid = it.washItemId || it.id
-      if (!rid || exist.has(rid) || Number(it.remainQty || 0) <= 0) continue
+      if (!rid || exist.has(rid) || !isWashItemPackReady(it)) continue
       toAdd.push(await buildLinkedPackFromPackable(it))
       exist.add(rid)
     }
   }
   if (!toAdd.length) {
-    ElMessage.warning('所选清洗单已引用，不能重复引用')
+    ElMessage.warning('所选清洗单没有剩余可配数量')
     return
   }
   linkedPacks.value = [...linkedPacks.value, ...toAdd]
@@ -1374,24 +1683,134 @@ async function confirmRefBills() {
   ElMessage.success(`已引用 ${picked.length} 张清洗单，共 ${toAdd.length} 个包`)
 }
 
+function onViewLinkedPackClick(row) {
+  if (!row?.id) return
+  viewLinkedActiveId.value = row.id
+  viewGraphIndex.value = 0
+}
+
+function onViewLinkedCurrentChange(row) {
+  viewLinkedActiveId.value = row?.id || ''
+  viewGraphIndex.value = 0
+}
+
+function shiftViewPackGraph(step) {
+  const total = viewPackImages.value.length
+  if (total <= 1) return
+  viewGraphIndex.value = (viewGraphIndex.value + step + total) % total
+}
+
+function ensurePackDeviceOption(row) {
+  if (!row?.deviceId) return
+  if ((devices.value || []).some((d) => d.id === row.deviceId)) return
+  devices.value = [{
+    id: row.deviceId,
+    deviceCode: row.deviceCode || '',
+    deviceName: row.deviceName || '',
+    deviceNo: row.deviceNo || ''
+  }, ...(devices.value || [])]
+}
+
+async function editInstance(row) {
+  if (!row?.id) return
+  if (normalizeStatus(row.status) !== 'packed') {
+    ElMessage.warning('仅已配包未核的包装登记可修改')
+    return
+  }
+  ensurePackDeviceOption(row)
+  editingPackId.value = row.id
+  createVisible.value = true
+  createLoading.value = true
+  form.value = {
+    barcode: row.barcode || '',
+    packedAt: formatCreatedAt(row.packedAt) || '',
+    packerId: row.packerId || '',
+    packerName: row.packerName || '',
+    reviewerId: row.reviewerId || '',
+    materialName: normalizePackMaterial(row.materialName) || row.materialName || '',
+    deviceId: row.deviceId || '',
+    packWeightKg: row.packWeightKg == null || row.packWeightKg === '' ? null : Number(row.packWeightKg),
+    packResult: row.packResult || 'pass',
+    remark: row.remark || ''
+  }
+  linkedPacks.value = []
+  linkedActiveId.value = ''
+  packGraphIndex.value = 0
+  try {
+    const bundle = row.templateId ? await fetchTemplateBundle(row.templateId) : { tpl: {}, items: [] }
+    let products = []
+    try {
+      const res = await http.get('/pack/' + row.id + '/items')
+      const items = Array.isArray(res?.data) ? res.data : []
+      products = items.length ? items.map((it) => mapTemplateProduct(it)) : cloneTemplateProducts(bundle.items)
+    } catch {
+      products = cloneTemplateProducts(bundle.items)
+    }
+    const pack = {
+      id: row.id,
+      templateId: row.templateId || '',
+      code: row.templateCode || bundle.tpl.templateCode || '',
+      name: row.templateName || bundle.tpl.templateName || '',
+      category: formatPackCategory(row.packCategory || bundle.tpl.packCategory) || '',
+      dept: row.ownerDeptName || bundle.tpl.ownerDeptName || '',
+      washBatchNo: row.washBatchNo || '',
+      packQty: 1,
+      remainQty: 1,
+      urgent: Number(row.urgentFlag) === 1,
+      infect: Number(row.contaminationFlag) === 1,
+      imageUrl: bundle.tpl.imageUrl || '',
+      materialName: row.materialName || '',
+      products
+    }
+    linkedPacks.value = [pack]
+    linkedActiveId.value = pack.id
+    await nextTick()
+    linkedTableRef.value?.setCurrentRow?.(pack)
+  } catch (e) {
+    ElMessage.error(e?.message || '加载包装登记失败')
+    createVisible.value = false
+  } finally {
+    createLoading.value = false
+  }
+}
+
 async function viewInstance(row) {
   viewRow.value = row
+  viewLinkedPacks.value = []
+  viewLinkedActiveId.value = ''
+  viewGraphIndex.value = 0
   viewVisible.value = true
   viewLoading.value = true
-  viewItems.value = []
   try {
-    const res = await http.get('/pack/' + row.id + '/items')
-    const items = Array.isArray(res?.data) ? res.data : []
-    if (items.length) {
-      viewItems.value = items.map((it) => mapTemplateProduct(it))
-    } else if (row.templateId) {
-      const bundle = await fetchTemplateBundle(row.templateId)
-      viewItems.value = cloneTemplateProducts(bundle.items)
-    } else {
-      viewItems.value = []
+    const bundle = row?.templateId ? await fetchTemplateBundle(row.templateId) : { tpl: {}, items: [] }
+    let products = []
+    try {
+      const res = await http.get('/pack/' + row.id + '/items')
+      const items = Array.isArray(res?.data) ? res.data : []
+      products = items.length ? items.map((it) => mapTemplateProduct(it)) : cloneTemplateProducts(bundle.items)
+    } catch {
+      products = cloneTemplateProducts(bundle.items)
     }
+    const pack = {
+      id: row.id,
+      code: row.templateCode || bundle.tpl.templateCode || '',
+      name: row.templateName || bundle.tpl.templateName || '',
+      category: formatPackCategory(row.packCategory || bundle.tpl.packCategory) || '',
+      dept: row.ownerDeptName || bundle.tpl.ownerDeptName || '',
+      washBatchNo: row.washBatchNo || '',
+      packQty: 1,
+      urgent: Number(row.urgentFlag) === 1,
+      infect: Number(row.contaminationFlag) === 1,
+      imageUrl: bundle.tpl.imageUrl || '',
+      products
+    }
+    viewLinkedPacks.value = [pack]
+    viewLinkedActiveId.value = pack.id
+    await nextTick()
+    viewLinkedTableRef.value?.setCurrentRow?.(pack)
   } catch {
-    viewItems.value = []
+    viewLinkedPacks.value = []
+    viewLinkedActiveId.value = ''
   } finally {
     viewLoading.value = false
   }
@@ -1399,10 +1818,13 @@ async function viewInstance(row) {
 
 function resetView() {
   viewRow.value = null
-  viewItems.value = []
+  viewLinkedPacks.value = []
+  viewLinkedActiveId.value = ''
+  viewGraphIndex.value = 0
 }
 
 async function check(row, pass) {
+  if (!isPackQc.value) return
   if (!row?.id) return
   try {
     await http.post('/pack/' + row.id + '/check', { pass, reason: pass ? '' : '清单不符' })
@@ -1415,6 +1837,7 @@ async function check(row, pass) {
 }
 
 async function checkSelectedPacked() {
+  if (!isPackQc.value) return
   const rows = selectedPacked.value
   if (!rows.length) {
     ElMessage.warning('请先勾选已配包未核的包装登记')
@@ -1455,13 +1878,119 @@ async function voidRow(row) {
   }
 }
 
-async function print(row, phase) {
-  if (!row?.barcode) return
+async function openPrintDialog(row) {
+  if (!canPrintLabel(row)) {
+    ElMessage.warning('核包通过后才能打印')
+    return
+  }
+  if (!row?.barcode) {
+    ElMessage.warning('该包装登记没有条码，不能打印')
+    return
+  }
+  printRow.value = row
+  printCopies.value = 1
+  printItemCount.value = 0
+  printTemplateName.value = '常规包标准标签'
+  printPrinterName.value = '标签打印机-01'
+  printVisible.value = true
   try {
-    await http.post('/print', { barcode: row.barcode, phase, writeRfid: false })
-    ElMessage.success('已记打印流水')
+    const res = await http.get('/pack/' + row.id + '/items')
+    const items = Array.isArray(res?.data) ? res.data : []
+    printItemCount.value = items.reduce((sum, it) => sum + Number(it?.actualQty ?? it?.qty ?? 0), 0)
+  } catch {
+    printItemCount.value = 0
+  }
+}
+
+function resetPrintDialog() {
+  printRow.value = null
+  printSaving.value = false
+  printCopies.value = 1
+  printItemCount.value = 0
+}
+
+function escapePrintText(v) {
+  return String(v || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+function buildPrintLabelHtml() {
+  const row = printRow.value || {}
+  const copies = Math.max(1, Number(printCopies.value || 1))
+  const qr = packQrUrl(row.barcode)
+  const quality = formatPackResult(row.packResult) || ''
+  const qualityClass = printQualityClass(row)
+  const columns = printLabelColumns.value || []
+  const fieldHtml = columns.map((col) => {
+    const rows = (col || []).map((item) =>
+      `<div class="row"><span>${escapePrintText(item.label)}</span><b class="${item.expire ? 'expire' : ''}">${escapePrintText(item.value)}</b></div>`
+    ).join('')
+    return `<div class="col">${rows}</div>`
+  }).join('')
+  const card = `<div class="card">
+    <div class="title">无菌物品包</div>
+    <div class="main">
+      <div class="qr"><img src="${qr}" alt="包条码" /><div>扫码追溯</div></div>
+      <div class="fields">${fieldHtml}</div>
+    </div>
+    <div class="foot">
+      <span>装载号：${escapePrintText(row.sterLoadNo)}</span>
+      <span>器械数量：${Number(printItemCount.value || 0)}件</span>
+      <span>质量状态：<em class="${qualityClass}">${escapePrintText(quality)}</em></span>
+    </div>
+  </div>`
+  return Array.from({ length: copies }, () => card).join('')
+}
+
+async function confirmPrintLabel() {
+  const row = printRow.value
+  if (!canPrintLabel(row)) {
+    ElMessage.warning('核包通过后才能打印')
+    return
+  }
+  if (!row?.barcode) return
+  printSaving.value = true
+  try {
+    await http.post('/print', { barcode: row.barcode, phase: 'process', writeRfid: false })
+    const win = window.open('', '_blank', 'width=720,height=640')
+    if (!win) {
+      ElMessage.warning('浏览器拦截了打印窗口，请允许弹窗后重试')
+      return
+    }
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>包装标签</title>
+<style>
+  body{margin:16px;font-family:Microsoft YaHei,sans-serif;color:#1f2a37}
+  .card{width:560px;padding:12px 16px 10px;border:1px solid #d1d5db;border-radius:10px;margin-bottom:12px;box-sizing:border-box}
+  .title{text-align:center;font-size:20px;font-weight:700;margin-bottom:8px}
+  .main{display:flex;align-items:center;gap:14px}
+  .qr{width:108px;flex-shrink:0;text-align:center}
+  .qr img{width:100px;height:100px}
+  .qr div{margin-top:4px;font-size:12px}
+  .fields{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);column-gap:18px;align-items:start}
+  .col{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .row{display:flex;align-items:baseline;gap:2px;font-size:13px;line-height:1.45}
+  .row span{flex-shrink:0;white-space:nowrap}
+  .row b{font-weight:600;word-break:break-all}
+  .row b.expire{color:#dc2626}
+  .foot{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:13px}
+  .foot em{font-style:normal;padding:1px 8px;border-radius:4px}
+  .foot em.is-pass{background:#22c55e;color:#fff}
+  .foot em.is-fail{background:#ef4444;color:#fff}
+</style></head><body>${buildPrintLabelHtml()}</body></html>`)
+    win.document.close()
+    win.focus()
+    setTimeout(() => {
+      win.print()
+      win.close()
+    }, 400)
+    printVisible.value = false
+    ElMessage.success('已发送打印')
   } catch (e) {
     ElMessage.error(e?.message || '打印失败')
+  } finally {
+    printSaving.value = false
   }
 }
 
@@ -1474,8 +2003,18 @@ async function loadStaffs() {
   }
 }
 
+async function loadDevices() {
+  try {
+    devices.value = ((await http.get('/md/devices', { params: { page: 1, size: 500 } })).data.records || [])
+      .filter((d) => d && d.isActive !== 0)
+  } catch {
+    devices.value = []
+  }
+}
+
 onMounted(async () => {
   await loadStaffs()
+  await loadDevices()
   await reload()
 })
 </script>
@@ -1498,20 +2037,23 @@ onMounted(async () => {
 }
 .pack-panel :deep(.pack-dialog-modal.el-overlay),
 .pack-panel :deep(.pack-ref-bill-modal.el-overlay),
-.pack-panel :deep(.pack-cfg-modal.el-overlay) {
+.pack-panel :deep(.pack-cfg-modal.el-overlay),
+.pack-panel :deep(.pack-print-modal.el-overlay) {
   position: absolute !important;
   inset: 0 !important;
   background-color: transparent !important;
   z-index: 20 !important;
 }
 .pack-panel :deep(.pack-ref-bill-modal.el-overlay),
-.pack-panel :deep(.pack-cfg-modal.el-overlay) {
+.pack-panel :deep(.pack-cfg-modal.el-overlay),
+.pack-panel :deep(.pack-print-modal.el-overlay) {
   z-index: 30 !important;
   background-color: rgba(15, 23, 42, 0.28) !important;
 }
 .pack-panel :deep(.pack-dialog-modal .el-overlay-dialog),
 .pack-panel :deep(.pack-ref-bill-modal .el-overlay-dialog),
-.pack-panel :deep(.pack-cfg-modal .el-overlay-dialog) {
+.pack-panel :deep(.pack-cfg-modal .el-overlay-dialog),
+.pack-panel :deep(.pack-print-modal .el-overlay-dialog) {
   position: absolute !important;
   inset: 0 !important;
   display: flex !important;
@@ -1521,7 +2063,8 @@ onMounted(async () => {
   box-sizing: border-box;
   overflow: hidden;
 }
-.pack-panel :deep(.pack-ref-bill-modal .el-overlay-dialog) {
+.pack-panel :deep(.pack-ref-bill-modal .el-overlay-dialog),
+.pack-panel :deep(.pack-print-modal .el-overlay-dialog) {
   align-items: center !important;
   justify-content: center !important;
   padding: 40px !important;
@@ -1545,6 +2088,12 @@ onMounted(async () => {
   width: min(1080px, 94%) !important;
   max-width: 1080px !important;
   height: min(70vh, 640px) !important;
+}
+.pack-panel :deep(.add-item-dialog.pack-print-dialog.el-dialog) {
+  width: min(620px, 94%) !important;
+  max-width: 620px !important;
+  height: auto !important;
+  max-height: min(90vh, 820px) !important;
 }
 .pack-panel :deep(.add-item-dialog .el-dialog__header) {
   padding: 0 !important;
@@ -1665,6 +2214,7 @@ onMounted(async () => {
 .add-field--staff { width: 200px; }
 .add-field--pack { width: 160px; }
 .add-field--mode { width: 120px; }
+.add-field--device { width: 180px; }
 .add-field-remark { width: 220px; }
 .add-form-grid :deep(.add-field--bill.el-input) { width: 168px; }
 .add-form-grid :deep(.add-field--tpl.el-input),
@@ -1678,7 +2228,10 @@ onMounted(async () => {
 .add-form-grid :deep(.add-field--pack.el-select) { width: 160px; }
 .add-form-grid :deep(.add-field--mode.el-input),
 .add-form-grid :deep(.add-field--mode.el-select) { width: 120px; }
-.add-form-grid :deep(.add-field--qty.el-input-number) { width: 140px; }
+.add-form-grid :deep(.add-field--device.el-input),
+.add-form-grid :deep(.add-field--device.el-select) { width: 180px; }
+.add-form-grid :deep(.add-field--qty.el-input-number),
+.add-form-grid :deep(.add-field--qty.el-input) { width: 140px; }
 .add-form-grid :deep(.add-field-remark.el-input) { width: 220px; }
 .add-dialog-table-wrap {
   flex: 1;
@@ -1976,5 +2529,105 @@ onMounted(async () => {
   --el-pagination-font-size: 13px;
   --el-pagination-button-width: 30px;
   --el-pagination-button-height: 30px;
+}
+.pack-print-body {
+  padding: 16px 18px 8px;
+  overflow: auto;
+}
+.pack-label-card {
+  padding: 12px 16px 10px;
+  background: #f8fafc;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+}
+.pack-label-title {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 8px;
+}
+.pack-label-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pack-label-qr-wrap {
+  width: 108px;
+  flex-shrink: 0;
+  text-align: center;
+}
+.pack-label-qr {
+  width: 100px;
+  height: 100px;
+  background: #fff;
+}
+.pack-label-qr-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #1f2a37;
+}
+.pack-label-fields {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  column-gap: 18px;
+  align-items: start;
+}
+.pack-label-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pack-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1f2a37;
+}
+.pack-label-row span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.pack-label-row b {
+  font-weight: 600;
+  word-break: break-all;
+}
+.pack-label-expire {
+  color: #dc2626;
+}
+.pack-label-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #1f2a37;
+}
+.pack-label-quality em {
+  font-style: normal;
+  padding: 1px 8px;
+  border-radius: 4px;
+}
+.pack-label-quality em.is-pass {
+  background: #22c55e;
+  color: #fff;
+}
+.pack-label-quality em.is-fail {
+  background: #ef4444;
+  color: #fff;
+}
+.pack-print-form {
+  margin-top: 16px;
+}
+.pack-print-ctl {
+  width: 240px;
+}
+.pack-print-copies {
+  width: 140px;
 }
 </style>

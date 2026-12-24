@@ -77,7 +77,7 @@ public class BypassService {
         inst.setNeedPack(0);
         inst.setNeedStore(0);
         inst.setNeedRecycle(0);
-        inst.setSterMethod(tpl.getSterMethod());
+        inst.setSterMethod(tpl.getSterMethod() == null || tpl.getSterMethod().isBlank() ? "normal" : tpl.getSterMethod());
         inst.setShelfLifeDays(tpl.getShelfLifeDays());
         inst.setMaterialId(tpl.getMaterialId());
         inst.setMaterialCode(tpl.getMaterialCode());
@@ -119,7 +119,7 @@ public class BypassService {
         inst.setNeedPack(1);
         inst.setNeedStore(0);
         inst.setNeedRecycle(0);
-        inst.setSterMethod(tpl.getSterMethod());
+        inst.setSterMethod(tpl.getSterMethod() == null || tpl.getSterMethod().isBlank() ? "normal" : tpl.getSterMethod());
         inst.setShelfLifeDays(tpl.getShelfLifeDays());
         inst.setPatientNo(str(body.get("patientNo")));
         inst.setPatientName(str(body.get("patientName")));

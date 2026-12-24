@@ -98,8 +98,12 @@ public class DistUseService {
         bill.setApplicantNo(user.getStaffNo());
         bill.setApplicantName(user.getStaffName());
         bill.setSubmittedAt(support.now());
+        bill.setRemark(str(body.get("remark")));
         applyBillMapper.insert(bill);
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
+        if (items == null || items.isEmpty()) {
+            throw new BizException("请添加申请明细");
+        }
         int line = 1;
         for (Map<String, Object> it : items) {
             CssdPackTemplate tpl = templateMapper.selectById(String.valueOf(it.get("templateId")));

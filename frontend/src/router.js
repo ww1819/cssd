@@ -5,8 +5,10 @@ import StationHome from './views/StationHome.vue'
 import Recycle from './views/Recycle.vue'
 import Wash from './views/Wash.vue'
 import Pack from './views/Pack.vue'
+import SterRegister from './views/SterRegister.vue'
 import Ster from './views/Ster.vue'
 import Dist from './views/Dist.vue'
+import DistApply from './views/DistApply.vue'
 import Clinical from './views/Clinical.vue'
 import Trace from './views/Trace.vue'
 import Master from './views/Master.vue'
@@ -27,7 +29,11 @@ const router = createRouter({
         { path: 'recycle', component: Recycle },
         { path: 'wash', component: Wash },
         { path: 'pack', component: Pack },
-        { path: 'ster', component: Ster },
+        { path: 'pack-qc', component: Pack, meta: { packQc: true, title: '包装质控' } },
+        { path: 'ster-workbench', component: SterRegister, meta: { title: '灭菌登记' } },
+        { path: 'ster-review', component: SterRegister, meta: { sterReview: true, title: '监测复核' } },
+        { path: 'ster', redirect: '/dist-apply' },
+        { path: 'dist-apply', component: DistApply, meta: { title: '发放申请' } },
         { path: 'dist', component: Dist },
         { path: 'adverse', component: Placeholder, meta: { title: '不良事件处理' } },
         { path: 'cost', component: Placeholder, meta: { title: '成本核算管理' } },
@@ -40,7 +46,7 @@ const router = createRouter({
         { path: 'trace', component: Trace },
         { path: 'md', component: Master },
         { path: 'alerts', component: Alerts },
-        { path: 'bypass', component: Bypass }
+        { path: 'bypass', component: Bypass, meta: { title: '库存查询' } }
       ]
     }
   ]

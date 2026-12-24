@@ -12,28 +12,37 @@ import com.cssd.infra.mapper.CssdPrintLogMapper;
 import com.cssd.infra.mapper.CssdPrintTemplateMapper;
 import com.cssd.infra.mapper.CssdRfidBindLogMapper;
 import com.cssd.security.LoginUser;
+import com.cssd.security.OrgScope;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class PrintService {
+    private static final Set<String> PRINTABLE_STATUS = Set.of(
+            "checked", "in_ster", "ster_done", "ster_failed", "released",
+            "stored", "distributed", "received", "recycled");
+
     private final CssdPrintTemplateMapper templateMapper;
     private final CssdPrintLogMapper logMapper;
     private final CssdPackInstanceMapper instanceMapper;
     private final CssdRfidBindLogMapper rfidMapper;
+    private final OrgScope orgScope;
     private final boolean rfidMock;
 
     public PrintService(CssdPrintTemplateMapper templateMapper, CssdPrintLogMapper logMapper,
                         CssdPackInstanceMapper instanceMapper, CssdRfidBindLogMapper rfidMapper,
+                        OrgScope orgScope,
                         @Value("${cssd.rfid.mock:true}") boolean rfidMock) {
         this.templateMapper = templateMapper;
         this.logMapper = logMapper;
         this.instanceMapper = instanceMapper;
         this.rfidMapper = rfidMapper;
+        this.orgScope = orgScope;
         this.rfidMock = rfidMock;
     }
 
@@ -45,6 +54,8 @@ public class PrintService {
         if (inst == null) {
             throw new BizException("包不存在");
         }
+        orgScope.requireAccess(inst.getOrgId());
+        requireCheckedForPrint(inst);
         CssdPrintTemplate tpl = templateMapper.selectOne(new LambdaQueryWrapper<CssdPrintTemplate>()
                 .eq(CssdPrintTemplate::getLabelPhase, phase).eq(CssdPrintTemplate::getIsActive, 1)
                 .last("limit 1"));
@@ -60,8 +71,11 @@ public class PrintService {
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("barcode", inst.getBarcode());
+        payload.put("templateCode", inst.getTemplateCode());
         payload.put("packName", inst.getTemplateName());
         payload.put("packer", inst.getPackerName());
+        payload.put("reviewer", inst.getReviewerName());
+        payload.put("deptName", inst.getOwnerDeptName());
         payload.put("checker", inst.getCheckerName());
         payload.put("deviceNo", inst.getDeviceNo());
         payload.put("loadNo", inst.getSterLoadNo());
@@ -117,6 +131,19 @@ public class PrintService {
         payload.put("rfidUid", rfidUid);
         payload.put("printLogId", log.getId());
         return payload;
+    }
+
+    private void requireCheckedForPrint(CssdPackInstance inst) {
+        String status = inst.getStatus() == null ? "" : inst.getStatus().trim().toLowerCase();
+        if ("voided".equals(status)) {
+            throw new BizException("已作废的包装不能打印");
+        }
+        boolean checked = PRINTABLE_STATUS.contains(status)
+                || inst.getCheckedAt() != null
+                || (inst.getCheckerName() != null && !inst.getCheckerName().isBlank());
+        if ("packed".equals(status) || !checked) {
+            throw new BizException("核包通过后才能打印");
+        }
     }
 
     private void validateLegal(CssdPrintTemplate tpl, CssdPackInstance inst) {

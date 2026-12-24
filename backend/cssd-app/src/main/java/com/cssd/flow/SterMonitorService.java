@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -92,9 +93,57 @@ public class SterMonitorService {
         load.setOperatorNo(user.getStaffNo());
         load.setOperatorName(user.getStaffName());
         load.setMainLoadDesc(str(body.get("mainLoadDesc")));
+        load.setRemark(str(body.get("remark")));
+        applyLoadDates(load, body);
+        applyLoadMonitors(load, body);
         load.setReleaseStatus("pending");
         loadMapper.insert(load);
         return load;
+    }
+
+    @Transactional
+    public CssdSterLoad updateLoad(String loadId, Map<String, Object> body) {
+        CssdSterLoad load = loadMapper.selectById(loadId);
+        if (load == null || !"draft".equals(load.getLoadStatus())) {
+            throw new BizException("仅草稿锅次可保存");
+        }
+        support.requireOrg(load.getOrgId());
+        if (body.get("deviceId") != null && !String.valueOf(body.get("deviceId")).isBlank()) {
+            CssdDevice device = deviceMapper.selectById(String.valueOf(body.get("deviceId")));
+            if (device == null || Integer.valueOf(0).equals(device.getIsActive())) {
+                throw new BizException("灭菌器不可用");
+            }
+            support.requireOrg(device.getOrgId());
+            load.setDeviceId(device.getId());
+            load.setDeviceCode(device.getDeviceCode());
+            load.setDeviceName(device.getDeviceName());
+            load.setDeviceNo(device.getDeviceNo());
+            load.setSterTempClass(device.getSterTempClass());
+        }
+        String programId = str(body.get("programId"));
+        if (programId == null || programId.isBlank()) {
+            load.setProgramId(null);
+            load.setProgramCode(null);
+            load.setProgramName(null);
+        } else {
+            CssdDeviceProgram p = programMapper.selectById(programId);
+            if (p != null) {
+                load.setProgramId(p.getId());
+                load.setProgramCode(p.getProgramCode());
+                load.setProgramName(p.getProgramName());
+            }
+        }
+        if (body.containsKey("mainLoadDesc")) {
+            load.setMainLoadDesc(str(body.get("mainLoadDesc")));
+        }
+        if (body.containsKey("remark")) {
+            load.setRemark(str(body.get("remark")));
+        }
+        applyLoadDates(load, body);
+        applyLoadMonitors(load, body);
+        loadMapper.updateById(load);
+        syncItems(loadId, body.get("barcodes"));
+        return loadMapper.selectById(loadId);
     }
 
     @Transactional
@@ -115,12 +164,14 @@ public class SterMonitorService {
         } else if (!"checked".equals(inst.getStatus()) && !"packed".equals(inst.getStatus())) {
             throw new BizException("寄消包状态不可装锅");
         }
-        if (inst.getSterMethod() != null && load.getSterTempClass() != null
-                && !inst.getSterMethod().equals(load.getSterTempClass())) {
-            throw new BizException("灭菌方式与设备类型不匹配");
+        String packMethod = inst.getSterMethod();
+        if (packMethod == null || packMethod.isBlank()) {
+            packMethod = "normal";
         }
-        if (inst.getSterMethod() == null) {
-            throw new BizException("实例灭菌方式为空，不可入临床锅");
+        boolean packNormal = "normal".equalsIgnoreCase(packMethod) || "常温".equals(packMethod);
+        if (!packNormal && load.getSterTempClass() != null
+                && !packMethod.equals(load.getSterTempClass())) {
+            throw new BizException("灭菌方式与设备类型不匹配");
         }
         CssdSterLoadItem item = new CssdSterLoadItem();
         item.setId(support.id());
@@ -157,10 +208,33 @@ public class SterMonitorService {
     }
 
     @Transactional
-    public CssdSterLoad start(String loadId) {
+    public CssdSterLoad confirmLoad(String loadId) {
         CssdSterLoad load = loadMapper.selectById(loadId);
         if (load == null || !"draft".equals(load.getLoadStatus())) {
-            throw new BizException("仅草稿可开始灭菌");
+            throw new BizException("仅待装载锅次可确认装载");
+        }
+        support.requireOrg(load.getOrgId());
+        if (items(loadId).isEmpty()) {
+            throw new BizException("请先装载器械包");
+        }
+        load.setLoadStatus("loaded");
+        load.setLoadedAt(support.now());
+        if (load.getStartedAt() == null) {
+            load.setStartedAt(support.now());
+        }
+        loadMapper.updateById(load);
+        return load;
+    }
+
+    @Transactional
+    public CssdSterLoad start(String loadId) {
+        CssdSterLoad load = loadMapper.selectById(loadId);
+        if (load == null || (!"draft".equals(load.getLoadStatus()) && !"loaded".equals(load.getLoadStatus()))) {
+            throw new BizException("仅已装载锅次可开始灭菌");
+        }
+        support.requireOrg(load.getOrgId());
+        if (items(loadId).isEmpty()) {
+            throw new BizException("请先装载器械包");
         }
         if (clinicalLoad(load) && "high".equals(load.getSterTempClass()) && !bdPassToday(load.getDeviceId())) {
             throw new BizException("高温灭菌器当日无合格BD，禁止开始临床锅次");
@@ -169,7 +243,13 @@ public class SterMonitorService {
             throw new BizException("该灭菌器生物失败后尚未再次合格，禁止临床锅");
         }
         load.setLoadStatus("running");
-        load.setStartedAt(support.now());
+        if (load.getStartedAt() == null) {
+            load.setStartedAt(support.now());
+        }
+        if (load.getLoadedAt() == null) {
+            load.setLoadedAt(support.now());
+        }
+        load.setSterStartedAt(support.now());
         loadMapper.updateById(load);
         for (CssdSterLoadItem it : items(loadId)) {
             CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
@@ -199,6 +279,9 @@ public class SterMonitorService {
                 : LocalDate.now();
         load.setLoadStatus("finished");
         load.setFinishedAt(support.now());
+        if (load.getReviewStatus() == null || load.getReviewStatus().isBlank()) {
+            load.setReviewStatus("pending");
+        }
         load.setSterilizeDate(sterDate);
         if (body.get("paramsJson") != null) {
             try {
@@ -297,6 +380,26 @@ public class SterMonitorService {
     }
 
     @Transactional
+    public CssdSterLoad review(String loadId) {
+        LoginUser user = support.user();
+        CssdSterLoad load = loadMapper.selectById(loadId);
+        if (load == null || !"finished".equals(load.getLoadStatus())) {
+            throw new BizException("仅灭菌结束后可复核");
+        }
+        support.requireOrg(load.getOrgId());
+        if ("reviewed".equals(load.getReviewStatus()) || load.getReviewedAt() != null) {
+            throw new BizException("该锅次已复核");
+        }
+        load.setReviewStatus("reviewed");
+        load.setReviewedAt(support.now());
+        load.setReviewStaffId(user.getStaffId());
+        load.setReviewStaffNo(user.getStaffNo());
+        load.setReviewStaffName(user.getStaffName());
+        loadMapper.updateById(load);
+        return load;
+    }
+
+    @Transactional
     public CssdSterLoad release(String loadId) {
         LoginUser user = support.user();
         CssdSterLoad load = loadMapper.selectById(loadId);
@@ -353,6 +456,35 @@ public class SterMonitorService {
         inst.setStoreStaffId(user.getStaffId());
         inst.setStoreStaffNo(user.getStaffNo());
         inst.setStoreStaffName(user.getStaffName());
+        instanceMapper.updateById(inst);
+        return inst;
+    }
+
+    @Transactional
+    public CssdPackInstance isolate(String id, boolean isolate) {
+        LoginUser user = support.user();
+        CssdPackInstance inst = instanceMapper.selectById(id);
+        if (inst == null) {
+            throw new BizException("包不存在");
+        }
+        support.requireOrg(inst.getOrgId());
+        String status = inst.getStatus() == null ? "" : inst.getStatus();
+        if (!"stored".equals(status) && !"released".equals(status)) {
+            throw new BizException("仅在库包可隔离");
+        }
+        if (isolate) {
+            inst.setIsolateFlag(1);
+            inst.setIsolateAt(support.now());
+            inst.setIsolateStaffId(user.getStaffId());
+            inst.setIsolateStaffNo(user.getStaffNo());
+            inst.setIsolateStaffName(user.getStaffName());
+        } else {
+            inst.setIsolateFlag(0);
+            inst.setIsolateAt(null);
+            inst.setIsolateStaffId(null);
+            inst.setIsolateStaffNo(null);
+            inst.setIsolateStaffName(null);
+        }
         instanceMapper.updateById(inst);
         return inst;
     }
@@ -484,5 +616,87 @@ public class SterMonitorService {
 
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
+    }
+
+    private static LocalDate parseDate(Object o) {
+        String s = str(o);
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        return LocalDate.parse(s.trim().substring(0, 10));
+    }
+
+    private void applyLoadMonitors(CssdSterLoad load, Map<String, Object> body) {
+        if (body.containsKey("pcdResult")) {
+            load.setPcdResult(normResult(body.get("pcdResult")));
+        }
+        if (body.containsKey("chemResult")) {
+            load.setChemResult(normResult(body.get("chemResult")));
+        }
+        if (body.containsKey("bioResult")) {
+            load.setBioResult(normResult(body.get("bioResult")));
+        }
+        if ("fail".equals(normResult(body.get("bioRecall")))) {
+            load.setBioResult("fail");
+        }
+    }
+
+    private static String normResult(Object raw) {
+        String s = str(raw);
+        if (s == null || s.isBlank()) {
+            return "pass";
+        }
+        s = s.trim().toLowerCase();
+        if ("fail".equals(s) || "不合格".equals(s) || "1".equals(s) || "yes".equals(s)) {
+            return "fail";
+        }
+        return "pass";
+    }
+
+    private void applyLoadDates(CssdSterLoad load, Map<String, Object> body) {
+        LocalDate startDate = parseDate(body.get("startDate"));
+        LocalDate endDate = parseDate(body.get("endDate"));
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BizException("装载开始日期不能晚于装载结束日期");
+        }
+        if (startDate != null) {
+            load.setStartedAt(keepOrApplyDateTime(load.getStartedAt(), startDate));
+        }
+        if (body.containsKey("endDate")) {
+            load.setLoadedAt(endDate == null ? null : keepOrApplyDateTime(load.getLoadedAt(), endDate));
+        }
+    }
+
+    private OffsetDateTime keepOrApplyDateTime(OffsetDateTime current, LocalDate date) {
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        if (current != null && current.atZoneSameInstant(zone).toLocalDate().equals(date)
+                && !current.atZoneSameInstant(zone).toLocalTime().equals(java.time.LocalTime.MIDNIGHT)) {
+            return current;
+        }
+        return date.atTime(support.now().atZoneSameInstant(zone).toLocalTime()).atZone(zone).toOffsetDateTime();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void syncItems(String loadId, Object rawBarcodes) {
+        if (!(rawBarcodes instanceof List<?> list)) {
+            return;
+        }
+        List<String> barcodes = list.stream()
+                .map(SterMonitorService::str)
+                .filter(s -> s != null && !s.isBlank())
+                .distinct()
+                .toList();
+        List<CssdSterLoadItem> current = items(loadId);
+        for (CssdSterLoadItem item : current) {
+            if (!barcodes.contains(item.getBarcode())) {
+                removeItem(loadId, item.getId());
+            }
+        }
+        List<String> existing = items(loadId).stream().map(CssdSterLoadItem::getBarcode).toList();
+        for (String barcode : barcodes) {
+            if (!existing.contains(barcode)) {
+                addItem(loadId, barcode);
+            }
+        }
     }
 }

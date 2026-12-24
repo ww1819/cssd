@@ -375,7 +375,7 @@ const washTitles = {
 
 const tabDefaults = { '/md': 'org', '/recycle': 'regular', '/wash': 'register' }
 
-const supplyPaths = ['/recycle', '/wash', '/pack', '/ster', '/bypass']
+const supplyPaths = ['/recycle', '/wash', '/pack', '/pack-qc', '/ster-workbench', '/ster-review', '/ster', '/dist-apply', '/bypass']
 const deptPaths = [
   '/clinical',
   '/dept/item-apply',
@@ -420,19 +420,31 @@ const allMenus = [
         title: '包装管理',
         icon: Box,
         authId: 'pack',
-        items: [{ label: '包装登记', path: '/pack', authId: 'pack' }]
+        items: [
+          { label: '包装登记', path: '/pack', authId: 'pack' },
+          { label: '包装质控', path: '/pack-qc', authId: 'pack-qc' }
+        ]
+      },
+      {
+        title: '灭菌管理',
+        icon: Cpu,
+        authId: 'ster-mgmt',
+        items: [
+          { label: '灭菌登记', path: '/ster-workbench', authId: 'ster-workbench' },
+          { label: '监测复核', path: '/ster-review', authId: 'ster-review' }
+        ]
+      },
+      {
+        title: '库房管理',
+        icon: FirstAidKit,
+        authId: 'bypass',
+        items: [{ label: '库存查询', path: '/bypass', authId: 'bypass' }]
       },
       {
         title: '发放管理',
         icon: CircleCheck,
         authId: 'ster',
-        items: [{ label: '发放管理', path: '/ster', authId: 'ster' }]
-      },
-      {
-        title: '无菌管理',
-        icon: FirstAidKit,
-        authId: 'bypass',
-        items: [{ label: '无菌管理', path: '/bypass', authId: 'bypass' }]
+        items: [{ label: '发放申请', path: '/dist-apply', authId: 'ster' }]
       }
     ]
   },
@@ -535,7 +547,11 @@ function readMenuAuthSet() {
     if (!raw) return null
     const list = JSON.parse(raw)
     if (!Array.isArray(list)) return null
-    return new Set(list)
+    const set = new Set(list)
+    if (set.has('pack')) set.add('pack-qc')
+    if (set.has('pack') || set.has('ster') || set.has('ster-mgmt')) set.add('ster-workbench')
+    if (set.has('ster-workbench') || set.has('ster-mgmt')) set.add('ster-review')
+    return set
   } catch {
     return null
   }
@@ -615,7 +631,11 @@ const roleLabel = computed(() => roleMap[staff.value?.role] || staff.value?.role
 const pathTitles = {
   '/station': '首页',
   '/pack': '包装登记',
-  '/ster': '发放管理',
+  '/pack-qc': '包装质控',
+  '/ster-workbench': '灭菌登记',
+  '/ster-review': '监测复核',
+  '/ster': '发放申请',
+  '/dist-apply': '发放申请',
   '/dist': '入库发放',
   '/adverse': '不良事件处理',
   '/cost': '成本核算管理',
@@ -625,7 +645,7 @@ const pathTitles = {
   '/dept/apply-query': '查询申请',
   '/dept/patient': '病人查询',
   '/dept/instrument-track': '器械追踪',
-  '/bypass': '无菌管理',
+  '/bypass': '库存查询',
   '/trace': '追溯查询',
   '/alerts': '告警与召回'
 }

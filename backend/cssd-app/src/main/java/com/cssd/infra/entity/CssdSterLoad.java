@@ -26,6 +26,8 @@ public class CssdSterLoad extends BaseEntity {
     private String operatorNo;
     private String operatorName;
     private OffsetDateTime startedAt;
+    private OffsetDateTime loadedAt;
+    private OffsetDateTime sterStartedAt;
     private OffsetDateTime finishedAt;
     private LocalDate sterilizeDate;
     private String paramsJson;
@@ -38,5 +40,10 @@ public class CssdSterLoad extends BaseEntity {
     private String chemResult;
     private String releaseStatus;
     private OffsetDateTime releasedAt;
+    private String reviewStatus;
+    private String reviewStaffId;
+    private String reviewStaffNo;
+    private String reviewStaffName;
+    private OffsetDateTime reviewedAt;
     private String remark;
 }

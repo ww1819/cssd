@@ -7,6 +7,7 @@ import com.cssd.common.PageQuery;
 import com.cssd.eq.DeviceProtocolRegistry;
 import com.cssd.his.HisAdapter;
 import com.cssd.infra.entity.CssdApplyBill;
+import com.cssd.infra.entity.CssdApplyItem;
 import com.cssd.infra.entity.CssdDistBill;
 import com.cssd.infra.entity.CssdMonitor;
 import com.cssd.infra.entity.CssdPackInstance;
@@ -18,6 +19,7 @@ import com.cssd.infra.entity.CssdSterLoadItem;
 import com.cssd.infra.entity.CssdWashBatch;
 import com.cssd.infra.entity.CssdWashItem;
 import com.cssd.infra.mapper.CssdApplyBillMapper;
+import com.cssd.infra.mapper.CssdApplyItemMapper;
 import com.cssd.infra.mapper.CssdDistBillMapper;
 import com.cssd.infra.mapper.CssdMonitorMapper;
 import com.cssd.infra.mapper.CssdPackInstanceMapper;
@@ -62,6 +64,7 @@ public class FlowController {
     private final CssdSterLoadItemMapper loadItemMapper;
     private final CssdMonitorMapper monitorMapper;
     private final CssdApplyBillMapper applyBillMapper;
+    private final CssdApplyItemMapper applyItemMapper;
     private final CssdDistBillMapper distBillMapper;
     private final CssdRecallMapper recallMapper;
     private final CssdRecallItemMapper recallItemMapper;
@@ -75,7 +78,8 @@ public class FlowController {
                           CssdWashBatchMapper washBatchMapper, CssdWashItemMapper washItemMapper,
                           CssdPackInstanceMapper instanceMapper, CssdSterLoadMapper loadMapper,
                           CssdSterLoadItemMapper loadItemMapper, CssdMonitorMapper monitorMapper,
-                          CssdApplyBillMapper applyBillMapper, CssdDistBillMapper distBillMapper,
+                          CssdApplyBillMapper applyBillMapper, CssdApplyItemMapper applyItemMapper,
+                          CssdDistBillMapper distBillMapper,
                           CssdRecallMapper recallMapper, CssdRecallItemMapper recallItemMapper,
                           OrgScope orgScope) {
         this.recycleWashPackService = recycleWashPackService;
@@ -96,6 +100,7 @@ public class FlowController {
         this.loadItemMapper = loadItemMapper;
         this.monitorMapper = monitorMapper;
         this.applyBillMapper = applyBillMapper;
+        this.applyItemMapper = applyItemMapper;
         this.distBillMapper = distBillMapper;
         this.recallMapper = recallMapper;
         this.recallItemMapper = recallItemMapper;
@@ -234,6 +239,7 @@ public class FlowController {
 
     @GetMapping("/wash")
     public ApiResult<?> washList(PageQuery q) {
+        recycleWashPackService.syncWashFinishedByTime();
         QueryWrapper<CssdWashBatch> w = new QueryWrapper<CssdWashBatch>().orderByDesc("created_at");
         orgScope.applyListFilter(w);
         return ApiResult.ok(washBatchMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
@@ -260,7 +266,7 @@ public class FlowController {
         return ApiResult.ok(recycleWashPackService.pack(body));
     }
 
-    /** 可配包明细：仅已结束且检测合格的清洗单，剩余可配数量>0 */
+    /** 可配包/引用清洗单明细：列出未作废清洗单，状态为未清洗/清洗中/已清洗；仅已结束且检测合格且剩余>0可打包 */
     @GetMapping("/pack/packable")
     public ApiResult<?> packable() {
         return ApiResult.ok(recycleWashPackService.packableItems());
@@ -271,6 +277,11 @@ public class FlowController {
         return ApiResult.ok(recycleWashPackService.packItems(id));
     }
 
+    @PostMapping("/pack/{id}/update")
+    public ApiResult<?> packUpdate(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        return ApiResult.ok(recycleWashPackService.updatePack(id, body));
+    }
+
     @PostMapping("/pack/{id}/check")
     public ApiResult<?> packCheck(@PathVariable String id, @RequestBody Map<String, Object> body) {
         return ApiResult.ok(recycleWashPackService.checkPack(id, body));
@@ -279,6 +290,16 @@ public class FlowController {
     @PostMapping("/pack/{id}/void")
     public ApiResult<?> packVoid(@PathVariable String id) {
         return ApiResult.ok(recycleWashPackService.voidPack(id));
+    }
+
+    @PostMapping("/instances/{id}/isolate")
+    public ApiResult<?> isolate(@PathVariable String id) {
+        return ApiResult.ok(sterMonitorService.isolate(id, true));
+    }
+
+    @PostMapping("/instances/{id}/unisolate")
+    public ApiResult<?> unisolate(@PathVariable String id) {
+        return ApiResult.ok(sterMonitorService.isolate(id, false));
     }
 
     @GetMapping("/instances")
@@ -300,6 +321,11 @@ public class FlowController {
         return ApiResult.ok(sterMonitorService.createLoad(body));
     }
 
+    @PostMapping("/ster/{id}/update")
+    public ApiResult<?> sterUpdate(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        return ApiResult.ok(sterMonitorService.updateLoad(id, body));
+    }
+
     @PostMapping("/ster/{id}/items")
     public ApiResult<?> sterAdd(@PathVariable String id, @RequestBody Map<String, String> body) {
         return ApiResult.ok(sterMonitorService.addItem(id, body.get("barcode")));
@@ -311,6 +337,11 @@ public class FlowController {
         return ApiResult.ok();
     }
 
+    @PostMapping("/ster/{id}/confirm-load")
+    public ApiResult<?> sterConfirmLoad(@PathVariable String id) {
+        return ApiResult.ok(sterMonitorService.confirmLoad(id));
+    }
+
     @PostMapping("/ster/{id}/start")
     public ApiResult<?> sterStart(@PathVariable String id) {
         return ApiResult.ok(sterMonitorService.start(id));
@@ -319,6 +350,11 @@ public class FlowController {
     @PostMapping("/ster/{id}/finish")
     public ApiResult<?> sterFinish(@PathVariable String id, @RequestBody Map<String, Object> body) {
         return ApiResult.ok(sterMonitorService.finish(id, body));
+    }
+
+    @PostMapping("/ster/{id}/review")
+    public ApiResult<?> sterReview(@PathVariable String id) {
+        return ApiResult.ok(sterMonitorService.review(id));
     }
 
     @PostMapping("/ster/{id}/release")
@@ -375,6 +411,16 @@ public class FlowController {
         QueryWrapper<CssdApplyBill> w = new QueryWrapper<CssdApplyBill>().orderByDesc("created_at");
         orgScope.applyListFilter(w);
         return ApiResult.ok(applyBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
+    }
+
+    @GetMapping("/apply/{id}/items")
+    public ApiResult<?> applyItems(@PathVariable String id) {
+        CssdApplyBill bill = applyBillMapper.selectById(id);
+        if (bill == null) {
+            throw new com.cssd.common.BizException(404, "发放申请不存在");
+        }
+        orgScope.requireAccess(bill.getOrgId());
+        return ApiResult.ok(applyItemMapper.selectList(new QueryWrapper<CssdApplyItem>().eq("bill_id", id).orderByAsc("line_no")));
     }
 
     @PostMapping("/dist")

@@ -1023,6 +1023,7 @@ public class MdController {
         if (e.getNeedRecycle() == null) e.setNeedRecycle(1);
         if (e.getIsImplant() == null) e.setIsImplant(0);
         if (e.getIsActive() == null) e.setIsActive(1);
+        if (e.getSterMethod() == null || e.getSterMethod().isBlank()) e.setSterMethod("normal");
         return ApiResult.ok(upsert(templateMapper, e, "pack_template"));
     }
 

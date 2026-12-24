@@ -1420,7 +1420,8 @@
                   <el-input-number v-model="tplForm.safetyStockQty" :min="0" :max="9999" controls-position="right" class="add-field-num" />
                 </el-form-item>
                 <el-form-item label="灭菌方式" prop="sterMethod">
-                  <el-select v-model="tplForm.sterMethod" clearable placeholder="选填" class="add-field">
+                  <el-select v-model="tplForm.sterMethod" placeholder="请选择" class="add-field">
+                    <el-option label="常温" value="normal" />
                     <el-option label="高温" value="high" />
                     <el-option label="低温" value="low" />
                   </el-select>
@@ -3299,8 +3300,21 @@ const authMenuTreeFull = [
         ]
       },
       { id: 'pack', label: '包装登记' },
-      { id: 'ster', label: '发放管理' },
-      { id: 'bypass', label: '无菌管理' }
+      { id: 'pack-qc', label: '包装质控' },
+      {
+        id: 'ster-mgmt',
+        label: '灭菌管理',
+        children: [
+          { id: 'ster-workbench', label: '灭菌登记' },
+          { id: 'ster-review', label: '监测复核' }
+        ]
+      },
+      {
+        id: 'warehouse-mgmt',
+        label: '库房管理',
+        children: [{ id: 'bypass', label: '库存查询' }]
+      },
+      { id: 'ster', label: '发放申请' }
     ]
   },
   {
@@ -3361,6 +3375,10 @@ function filterAuthMenuTree(nodes, allowedKeys) {
   }
   const allowed = new Set(allowedKeys)
   AUTH_DEFAULT_MENUS.forEach((k) => allowed.add(k))
+  if (allowed.has('pack')) allowed.add('pack-qc')
+  if (allowed.has('pack') || allowed.has('ster') || allowed.has('ster-mgmt')) allowed.add('ster-workbench')
+  if (allowed.has('ster-workbench') || allowed.has('ster-mgmt')) allowed.add('ster-review')
+  if (allowed.has('bypass')) allowed.add('warehouse-mgmt')
   const walk = (list) => {
     const out = []
     for (const n of list || []) {
@@ -5506,7 +5524,7 @@ const tplForm = reactive({
   shelfLifeDays: null,
   basketLoadQty: null,
   safetyStockQty: null,
-  sterMethod: '',
+  sterMethod: 'normal',
   needWash: 1,
   washMode: 'scatter',
   needPack: 1,
@@ -5773,7 +5791,7 @@ function fillTplForm(row) {
   tplForm.shelfLifeDays = row?.shelfLifeDays ?? null
   tplForm.basketLoadQty = row?.basketLoadQty ?? null
   tplForm.safetyStockQty = row?.safetyStockQty ?? null
-  tplForm.sterMethod = row?.sterMethod || ''
+  tplForm.sterMethod = row?.sterMethod || 'normal'
   tplForm.needWash = row?.needWash ?? 1
   tplForm.washMode = row?.washMode || 'scatter'
   tplForm.needPack = row?.needPack ?? 1
@@ -5862,7 +5880,7 @@ async function submitTplForm() {
         shelfLifeDays: tplForm.shelfLifeDays,
         basketLoadQty: tplForm.basketLoadQty,
         safetyStockQty: tplForm.safetyStockQty,
-        sterMethod: tplForm.sterMethod || null,
+        sterMethod: tplForm.sterMethod || 'normal',
         needWash: tplForm.needWash,
         washMode: tplForm.washMode || 'scatter',
         needPack: tplForm.needPack,

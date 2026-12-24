@@ -73,6 +73,11 @@ public class CssdPackInstance extends BaseEntity {
     private String storeStaffId;
     private String storeStaffNo;
     private String storeStaffName;
+    private Integer isolateFlag;
+    private OffsetDateTime isolateAt;
+    private String isolateStaffId;
+    private String isolateStaffNo;
+    private String isolateStaffName;
     private OffsetDateTime releasedAt;
     private String releaseStaffId;
     private String releaseStaffNo;

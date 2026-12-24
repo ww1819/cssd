@@ -24,11 +24,20 @@
   </div>
 </template>
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import http from '../api'
+const route = useRoute()
 const code = ref('')
 const data = ref(null)
 async function search() {
   data.value = (await http.get('/trace', { params: { code: code.value } })).data
 }
+onMounted(() => {
+  const q = String(route.query.code || '').trim()
+  if (q) {
+    code.value = q
+    search()
+  }
+})
 </script>

@@ -453,7 +453,7 @@
           </template>
         </el-dialog>
 
-        <!-- 查看批次明细 -->
+        <!-- 查看批次明细：布局对齐新建清洗批 -->
         <el-dialog
           v-model="viewVisible"
           destroy-on-close
@@ -473,52 +473,112 @@
           </template>
           <div class="add-dialog-main" v-loading="viewLoading">
             <div class="add-search-box">
-              <el-form :inline="true" label-width="84px" class="add-form-grid" @submit.prevent>
+              <el-form :inline="true" class="add-form-grid add-form-grid--compact" @submit.prevent>
                 <el-form-item label="单号">
-                  <el-input :model-value="viewBatchRow?.batchNo || ''" disabled class="add-field" />
+                  <el-input :model-value="viewBatchRow?.batchNo || ''" disabled class="add-field add-field--bill" />
                 </el-form-item>
-                <el-form-item label="清洗机">
-                  <el-input :model-value="formatDevice(viewBatchRow)" disabled class="add-field" />
+                <el-form-item label="开始时间">
+                  <el-input :model-value="formatCreatedAt(viewBatchRow?.startedAt)" disabled class="add-field add-field--datetime" />
                 </el-form-item>
-                <el-form-item label="程序">
-                  <el-input :model-value="viewBatchRow?.programName || ''" disabled class="add-field" />
+                <el-form-item label="结束时间">
+                  <el-input :model-value="formatCreatedAt(viewBatchRow?.finishedAt)" disabled class="add-field add-field--datetime" />
                 </el-form-item>
-                <el-form-item label="状态">
-                  <el-tag :type="statusTagType(viewBatchRow?.batchStatus)" size="small" effect="light" class="bill-status-tag">
-                    {{ formatBatchStatus(viewBatchRow?.batchStatus) }}
-                  </el-tag>
+                <el-form-item label="清洗设备">
+                  <el-input :model-value="formatDevice(viewBatchRow)" disabled class="add-field add-field--device" />
                 </el-form-item>
-                <el-form-item label="操作人">
-                  <el-input :model-value="viewBatchRow?.operatorName || ''" disabled class="add-field" />
+                <el-form-item label="清洗程序">
+                  <el-input :model-value="viewBatchRow?.programName || ''" disabled class="add-field add-field--program" />
                 </el-form-item>
-                <el-form-item label="制单日期">
-                  <el-input :model-value="formatCreatedAt(viewBatchRow?.createdAt)" disabled class="add-field" />
+                <el-form-item label="清洗方式">
+                  <el-input :model-value="formatWashMode(viewBatchRow?.washMode)" disabled class="add-field add-field--mode" />
+                </el-form-item>
+                <div class="add-form-row-break" />
+                <el-form-item label="清洗执行人">
+                  <el-input :model-value="viewBatchRow?.operatorName || ''" disabled class="add-field add-field--staff" />
+                </el-form-item>
+                <el-form-item label="复核人">
+                  <el-input :model-value="viewBatchRow?.checkerName || ''" disabled class="add-field add-field--staff" />
+                </el-form-item>
+                <el-form-item label="清洗结果">
+                  <el-input :model-value="formatCheckResult(viewBatchRow?.checkResult) === '-' ? '' : formatCheckResult(viewBatchRow?.checkResult)" disabled class="add-field add-field--result" />
+                </el-form-item>
+                <el-form-item label="消毒包">
+                  <el-input :model-value="parseWashRemark(viewBatchRow?.remark).sterilePack" disabled class="add-field add-field--pack" />
+                </el-form-item>
+                <el-form-item label="备注" class="add-form-remark">
+                  <el-input :model-value="parseWashRemark(viewBatchRow?.remark).remark" disabled class="add-field-remark" />
                 </el-form-item>
               </el-form>
             </div>
-            <div class="add-action-box">
-              <span class="manage-view-hint">入洗明细</span>
-            </div>
-            <div class="add-dialog-table-wrap">
-              <el-table :data="viewItems" border height="100%" class="detail-table add-draft-table" empty-text="暂无入洗明细">
-                <el-table-column type="index" label="序号" width="64" align="center" />
-                <el-table-column prop="recycleBillNo" label="回收单号" min-width="140" show-overflow-tooltip />
-                <el-table-column prop="basketCode" label="网篮编码" min-width="110" show-overflow-tooltip />
-                <el-table-column prop="basketName" label="网篮名称" min-width="120" show-overflow-tooltip />
-                <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
-                <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
-                <el-table-column prop="barcode" label="条码" min-width="120" show-overflow-tooltip />
-              </el-table>
+            <div class="pack-cfg-body bill-detail-body">
+              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    ref="viewLinkedTableRef"
+                    :data="viewLinkedPacks"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="暂无入洗明细"
+                    highlight-current-row
+                    @row-click="onViewLinkedPackClick"
+                    @current-change="onViewLinkedCurrentChange"
+                  >
+                    <el-table-column label="加急" width="58" align="center" header-align="center">
+                      <template #default="{ row }">
+                        <el-checkbox :model-value="!!row.urgent" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="感染" width="58" align="center" header-align="center">
+                      <template #default="{ row }">
+                        <el-checkbox :model-value="!!row.infect" class="add-flag-check add-flag-check--ro" disabled @click.stop />
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="code" label="包编码" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="name" label="包名称" min-width="120" show-overflow-tooltip />
+                    <el-table-column label="包类别" min-width="100" show-overflow-tooltip>
+                      <template #default="{ row }">{{ formatPackCategory(row.category) || row.category || '' }}</template>
+                    </el-table-column>
+                    <el-table-column prop="dept" label="科室" min-width="100" show-overflow-tooltip />
+                  </el-table>
+                </div>
+              </div>
+              <div class="pack-cfg-main">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    :data="viewLinkedActiveProducts"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="请选择左侧包查看明细"
+                  >
+                    <el-table-column type="index" label="序号" width="64" align="center" />
+                    <el-table-column prop="instrumentCode" label="产品编码" min-width="110" show-overflow-tooltip />
+                    <el-table-column prop="instrumentName" label="产品名称" min-width="130" show-overflow-tooltip />
+                    <el-table-column prop="spec" label="规格" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="model" label="型号" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="unitName" label="单位" width="70" align="center" show-overflow-tooltip />
+                    <el-table-column prop="qty" label="数量" width="70" align="center" />
+                    <el-table-column label="清洗状态" width="108" align="center" header-align="center">
+                      <template #default="{ row }">{{ row.washStatus || '合格' }}</template>
+                    </el-table-column>
+                    <el-table-column prop="riskLevel" label="风险等级" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="materialName" label="材质" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
+                  </el-table>
+                </div>
+              </div>
             </div>
           </div>
           <template #footer>
             <div class="add-dialog-ft">
-              <el-button :icon="Close" @click="viewVisible = false">取消</el-button>
               <el-button
                 v-if="normalizeStatus(viewBatchRow?.batchStatus) === 'draft'"
                 type="success"
                 @click="act('/wash/' + viewBatchRow.id + '/start')"
               >开始清洗</el-button>
+              <el-button :icon="Close" @click="viewVisible = false">取消</el-button>
             </div>
           </template>
         </el-dialog>
@@ -542,6 +602,12 @@
                 <template #default="{ row }">{{ formatDevice(row) }}</template>
               </el-table-column>
               <el-table-column prop="programName" label="程序" min-width="120" show-overflow-tooltip />
+              <el-table-column label="清洗开始时间" min-width="170" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatCreatedAt(row.startedAt) || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="清洗结束时间" min-width="170" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatCreatedAt(row.finishedAt) || '-' }}</template>
+              </el-table-column>
               <el-table-column prop="operatorName" label="操作人" min-width="100" show-overflow-tooltip />
               <el-table-column label="制单日期" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatCreatedAt(row.createdAt) }}</template>
@@ -623,6 +689,12 @@
                 <template #default="{ row }">{{ formatDevice(row) }}</template>
               </el-table-column>
               <el-table-column prop="programName" label="程序" min-width="120" show-overflow-tooltip />
+              <el-table-column label="清洗开始时间" min-width="170" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatCreatedAt(row.startedAt) || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="清洗结束时间" min-width="170" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatCreatedAt(row.finishedAt) || '-' }}</template>
+              </el-table-column>
               <el-table-column prop="operatorName" label="操作人" min-width="100" show-overflow-tooltip />
               <el-table-column label="制单日期" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatCreatedAt(row.createdAt) }}</template>
@@ -871,7 +943,13 @@ const refBillTableRef = ref(null)
 const viewVisible = ref(false)
 const viewLoading = ref(false)
 const viewBatchRow = ref(null)
-const viewItems = ref([])
+const viewLinkedPacks = ref([])
+const viewLinkedActiveId = ref('')
+const viewLinkedTableRef = ref(null)
+const viewLinkedActivePack = computed(() =>
+  (viewLinkedPacks.value || []).find((x) => x.id === viewLinkedActiveId.value) || null
+)
+const viewLinkedActiveProducts = computed(() => viewLinkedActivePack.value?.products || [])
 
 function normalizeStatus(v) {
   return String(v || '').trim().toLowerCase()
@@ -907,6 +985,12 @@ function formatDevice(row) {
   const no = row.deviceNo || row.deviceCode || ''
   const name = row.deviceName || ''
   return `${no} ${name}`.trim() || '-'
+}
+
+function formatWashMode(v) {
+  const s = String(v || '').trim().toLowerCase()
+  if (s === 'hand' || s === 'manual') return '手工'
+  return '机洗'
 }
 
 function nowDateTime() {
@@ -1307,61 +1391,8 @@ async function editBatch(row) {
   try {
     const items = (await http.get(`/wash/${row.id}/items`)).data || []
     const arr = Array.isArray(items) ? items : []
-    const itemIds = new Set(arr.map((x) => x.recycleItemId).filter(Boolean))
-    editingBatchItemIds.value = itemIds
-    const billIds = [...new Set(arr.map((x) => x.recycleBillId).filter(Boolean))]
-    const bills = (await http.get('/recycle', { params: { page: 1, size: 200 } })).data.records || []
-    const billMap = new Map((bills || []).map((b) => [b.id, b]))
-    const tplCache = new Map()
-    const packs = []
-    for (const billId of billIds) {
-      const bill = billMap.get(billId) || { id: billId, billNo: arr.find((x) => x.recycleBillId === billId)?.recycleBillNo || '' }
-      const candidate = await buildRecycleBillCandidate(bill, tplCache)
-      for (const pack of candidate?.packs || []) {
-        if (itemIds.has(pack.id)) packs.push(pack)
-      }
-    }
-    for (const it of arr) {
-      if (it?.recycleItemId) continue
-      if (!it?.templateId && !it?.id) continue
-      const templateId = it.templateId || ''
-      let products = []
-      let category = ''
-      let dept = ''
-      if (templateId) {
-        if (!tplCache.has(templateId)) {
-          try {
-            const res = await http.get(`/md/templates/${templateId}`, { silent: true })
-            tplCache.set(templateId, {
-              tpl: res?.data?.template || {},
-              items: (res?.data?.items || []).map(mapTemplateProduct)
-            })
-          } catch {
-            tplCache.set(templateId, { tpl: {}, items: [] })
-          }
-        }
-        const cached = tplCache.get(templateId)
-        products = cloneTemplateProducts(cached?.items || [])
-        await fillProductSnapshots(products)
-        category = formatPackCategory(cached?.tpl?.packCategory) || ''
-        dept = cached?.tpl?.ownerDeptName || ''
-      }
-      packs.push({
-        id: it.id || `manual-${templateId}`,
-        recycleItemId: '',
-        templateId,
-        manual: true,
-        billId: '',
-        billNo: '',
-        code: it.templateCode || '',
-        name: it.templateName || '',
-        category,
-        dept,
-        urgent: false,
-        infect: false,
-        products
-      })
-    }
+    editingBatchItemIds.value = new Set(arr.map((x) => x.recycleItemId).filter(Boolean))
+    const packs = await buildLinkedPacksFromWashItems(arr)
     linkedPacks.value = packs
     linkedActiveId.value = packs[0]?.id || ''
     await nextTick()
@@ -1841,16 +1872,91 @@ async function saveBatch(mode = 'machine') {
   }
 }
 
+async function buildLinkedPacksFromWashItems(arr) {
+  const items = Array.isArray(arr) ? arr : []
+  const itemIds = new Set(items.map((x) => x.recycleItemId).filter(Boolean))
+  const billIds = [...new Set(items.map((x) => x.recycleBillId).filter(Boolean))]
+  const bills = (await http.get('/recycle', { params: { page: 1, size: 200 } })).data.records || []
+  const billMap = new Map((bills || []).map((b) => [b.id, b]))
+  const tplCache = new Map()
+  const packs = []
+  for (const billId of billIds) {
+    const bill = billMap.get(billId) || { id: billId, billNo: items.find((x) => x.recycleBillId === billId)?.recycleBillNo || '' }
+    const candidate = await buildRecycleBillCandidate(bill, tplCache)
+    for (const pack of candidate?.packs || []) {
+      if (itemIds.has(pack.id)) packs.push(pack)
+    }
+  }
+  for (const it of items) {
+    if (it?.recycleItemId) continue
+    if (!it?.templateId && !it?.id) continue
+    const templateId = it.templateId || ''
+    let products = []
+    let category = ''
+    let dept = ''
+    if (templateId) {
+      if (!tplCache.has(templateId)) {
+        try {
+          const res = await http.get(`/md/templates/${templateId}`, { silent: true })
+          tplCache.set(templateId, {
+            tpl: res?.data?.template || {},
+            items: (res?.data?.items || []).map(mapTemplateProduct)
+          })
+        } catch {
+          tplCache.set(templateId, { tpl: {}, items: [] })
+        }
+      }
+      const cached = tplCache.get(templateId)
+      products = cloneTemplateProducts(cached?.items || [])
+      await fillProductSnapshots(products)
+      category = formatPackCategory(cached?.tpl?.packCategory) || ''
+      dept = cached?.tpl?.ownerDeptName || ''
+    }
+    packs.push({
+      id: it.id || `manual-${templateId}`,
+      recycleItemId: '',
+      templateId,
+      manual: true,
+      billId: '',
+      billNo: '',
+      code: it.templateCode || '',
+      name: it.templateName || '',
+      category,
+      dept,
+      urgent: false,
+      infect: false,
+      products
+    })
+  }
+  return packs
+}
+
+function onViewLinkedPackClick(row) {
+  if (!row?.id) return
+  viewLinkedActiveId.value = row.id
+}
+
+function onViewLinkedCurrentChange(row) {
+  viewLinkedActiveId.value = row?.id || ''
+}
+
 async function viewBatch(row) {
   viewBatchRow.value = row
-  viewItems.value = []
+  viewLinkedPacks.value = []
+  viewLinkedActiveId.value = ''
   viewVisible.value = true
   viewLoading.value = true
   try {
     const items = (await http.get(`/wash/${row.id}/items`)).data || []
-    viewItems.value = Array.isArray(items) ? items : []
+    const packs = await buildLinkedPacksFromWashItems(items)
+    viewLinkedPacks.value = packs
+    viewLinkedActiveId.value = packs[0]?.id || ''
+    await nextTick()
+    const hit = viewLinkedPacks.value.find((x) => x.id === viewLinkedActiveId.value)
+    viewLinkedTableRef.value?.setCurrentRow?.(hit || null)
   } catch {
-    viewItems.value = []
+    viewLinkedPacks.value = []
+    viewLinkedActiveId.value = ''
     ElMessage.error('加载批次明细失败')
   } finally {
     viewLoading.value = false
@@ -1859,7 +1965,8 @@ async function viewBatch(row) {
 
 function resetView() {
   viewBatchRow.value = null
-  viewItems.value = []
+  viewLinkedPacks.value = []
+  viewLinkedActiveId.value = ''
   viewLoading.value = false
 }
 
@@ -2105,7 +2212,13 @@ watch(active, (tab) => {
 .add-field--result { width: 108px; }
 .add-field--pack { width: 112px; }
 .add-form-grid :deep(.add-field--bill.el-input) { width: 168px; }
-.add-form-grid :deep(.add-field--datetime.el-date-editor) { width: 186px; }
+.add-form-grid :deep(.add-field--datetime.el-date-editor),
+.add-form-grid :deep(.add-field--datetime.el-input) { width: 186px; }
+.add-form-grid :deep(.add-field--device.el-input) { width: 156px; }
+.add-form-grid :deep(.add-field--program.el-input) { width: 140px; }
+.add-form-grid :deep(.add-field--mode.el-input) { width: 96px; }
+.add-form-grid :deep(.add-field--staff.el-input) { width: 118px; }
+.add-form-grid :deep(.add-field--result.el-input) { width: 108px; }
 .add-form-grid :deep(.add-field--device.el-select) { width: 156px; }
 .add-form-grid :deep(.add-field--program.el-select) { width: 140px; }
 .add-form-grid :deep(.add-field--mode.el-select) { width: 96px; }
