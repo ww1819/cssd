@@ -23,6 +23,7 @@ import com.cssd.infra.mapper.CssdRecycleBillMapper;
 import com.cssd.infra.mapper.CssdSterLoadMapper;
 import com.cssd.infra.mapper.CssdUseCheckMapper;
 import com.cssd.infra.mapper.CssdWashBatchMapper;
+import com.cssd.security.OrgScope;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -44,13 +45,14 @@ public class TraceQueryService {
     private final CssdUseCheckMapper useCheckMapper;
     private final CssdRecallMapper recallMapper;
     private final CssdPackTemplateMapper templateMapper;
+    private final OrgScope orgScope;
 
     public TraceQueryService(CssdPackInstanceMapper instanceMapper, CssdPackInstanceItemMapper itemMapper,
                              CssdRecycleBillMapper recycleBillMapper, CssdWashBatchMapper washBatchMapper,
                              CssdSterLoadMapper loadMapper, CssdMonitorMapper monitorMapper,
                              CssdApplyBillMapper applyBillMapper, CssdDistBillMapper distBillMapper,
                              CssdUseCheckMapper useCheckMapper, CssdRecallMapper recallMapper,
-                             CssdPackTemplateMapper templateMapper) {
+                             CssdPackTemplateMapper templateMapper, OrgScope orgScope) {
         this.instanceMapper = instanceMapper;
         this.itemMapper = itemMapper;
         this.recycleBillMapper = recycleBillMapper;
@@ -62,9 +64,14 @@ public class TraceQueryService {
         this.useCheckMapper = useCheckMapper;
         this.recallMapper = recallMapper;
         this.templateMapper = templateMapper;
+        this.orgScope = orgScope;
     }
 
     public Map<String, Object> byCode(String code) {
+        return byCode(code, null);
+    }
+
+    public Map<String, Object> byCode(String code, String loadId) {
         CssdPackInstance inst = instanceMapper.selectOne(new LambdaQueryWrapper<CssdPackInstance>()
                 .eq(CssdPackInstance::getBarcode, code));
         if (inst == null) {
@@ -74,6 +81,7 @@ public class TraceQueryService {
         if (inst == null) {
             throw new BizException("未找到该条码/RFID对应实例");
         }
+        orgScope.requireAccess(inst.getOrgId());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("instance", inst);
         data.put("items", itemMapper.selectList(new LambdaQueryWrapper<CssdPackInstanceItem>()
@@ -84,13 +92,17 @@ public class TraceQueryService {
         if (inst.getWashBatchId() != null) {
             data.put("wash", washBatchMapper.selectById(inst.getWashBatchId()));
         }
-        if (inst.getSterLoadId() != null) {
-            CssdSterLoad load = loadMapper.selectById(inst.getSterLoadId());
+        String sterLoadId = (loadId != null && !loadId.isBlank()) ? loadId : inst.getSterLoadId();
+        if (sterLoadId != null) {
+            CssdSterLoad load = loadMapper.selectById(sterLoadId);
+            if (load != null) {
+                orgScope.requireAccess(load.getOrgId());
+            }
             data.put("sterLoad", load);
             data.put("monitors", monitorMapper.selectList(new LambdaQueryWrapper<CssdMonitor>()
-                    .eq(CssdMonitor::getLoadId, inst.getSterLoadId())));
+                    .eq(CssdMonitor::getLoadId, sterLoadId)));
             data.put("sameLoad", instanceMapper.selectList(new LambdaQueryWrapper<CssdPackInstance>()
-                    .eq(CssdPackInstance::getSterLoadId, inst.getSterLoadId())));
+                    .eq(CssdPackInstance::getSterLoadId, sterLoadId)));
         }
         if (inst.getApplyBillId() != null) {
             data.put("apply", applyBillMapper.selectById(inst.getApplyBillId()));

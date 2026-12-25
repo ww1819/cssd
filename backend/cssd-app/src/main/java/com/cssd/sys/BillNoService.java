@@ -30,4 +30,12 @@ public class BillNoService {
         int n = seqMapper.nextNo("HSC", day);
         return "HSC-" + day + String.format("%04d", n);
     }
+
+    /** 发放申请单号：FF-yyyyMMdd0001 */
+    @Transactional
+    public String nextDistApplyFf() {
+        String day = LocalDate.now().format(DAY);
+        int n = seqMapper.nextNo("FFA", day);
+        return "FF-" + day + String.format("%04d", n);
+    }
 }

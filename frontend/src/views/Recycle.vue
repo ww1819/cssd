@@ -74,6 +74,7 @@
           :close-on-click-modal="false"
           modal-class="recycle-dialog-modal"
           class="add-item-dialog"
+          @opened="layoutBillTables"
           @closed="resetAddForm"
         >
           <template #header>
@@ -430,88 +431,85 @@
               </template>
             </el-dialog>
 
-            <div class="pack-cfg-body bill-detail-body">
-              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill" :class="{ 'pack-cfg-tree-pane--ext': isExtRecycle }">
-                <div class="pack-cfg-tree-hd pack-cfg-tree-hd--bill">
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--check" />
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--flag">加急</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--flag">感染</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--code">包编码</span>
-                  <span
-                    class="pack-cfg-tree-col pack-cfg-tree-col--name pack-cfg-tree-col--sortable"
-                    @click="toggleBillPackNameSort"
+            <div ref="billSplitRef" class="pack-cfg-body bill-detail-body bill-split-body">
+              <div
+                class="pack-cfg-tree-pane pack-cfg-tree-pane--bill"
+                :class="{ 'pack-cfg-tree-pane--ext': isExtRecycle }"
+                :style="billLeftPaneStyle"
+              >
+                <div class="add-dialog-table-wrap bill-pack-table-wrap">
+                  <el-table
+                    ref="billPackTableRef"
+                    :data="billPackEntries"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="请输入包编码回车录入"
+                    highlight-current-row
+                    row-key="id"
+                    @row-click="onBillPackRowClick"
                   >
-                    包名称
-                    <span class="pack-sort-icon">{{ billPackNameSortLabel }}</span>
-                  </span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--qty">数量</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--cat">包类别</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--dept">科室</span>
-                  <span v-if="isExtRecycle" class="pack-cfg-tree-col pack-cfg-tree-col--extfill">详细信息</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--op">操作</span>
-                </div>
-                <el-tree
-                  ref="billPackTreeRef"
-                  class="pack-cfg-tree"
-                  :data="billPackTreeData"
-                  node-key="id"
-                  highlight-current
-                  :expand-on-click-node="false"
-                  empty-text="请输入包编码回车录入"
-                  @node-click="onBillPackTreeClick"
-                >
-                  <template #default="{ data }">
-                    <div class="pack-cfg-tree-leaf">
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--check" @click.stop>
-                        <el-checkbox v-model="data.checked" @click.stop />
-                      </span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--flag" @click.stop>
+                    <el-table-column width="48" align="center" header-align="center">
+                      <template #default="{ row }">
+                        <el-checkbox v-model="row.checked" class="bill-row-check" @click.stop />
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="加急" width="58" align="center" header-align="center">
+                      <template #default="{ row }">
                         <el-checkbox
-                          v-model="data.urgent"
+                          v-model="row.urgent"
                           class="add-flag-check"
                           :disabled="billViewOnly"
                           @click.stop
                           @change="onBillPackFlagChange"
                         />
-                      </span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--flag" @click.stop>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="感染" width="58" align="center" header-align="center">
+                      <template #default="{ row }">
                         <el-checkbox
-                          v-model="data.infect"
+                          v-model="row.infect"
                           class="add-flag-check"
                           :disabled="billViewOnly"
                           @click.stop
                           @change="onBillPackFlagChange"
                         />
-                      </span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--code" :title="data.code">{{ data.code }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--name" :title="data.name">{{ data.name }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--qty">{{ calcDraftQty(data.items) }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--cat" :title="data.category">{{ data.category }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--dept" :title="data.dept">{{ data.dept }}</span>
-                      <span
-                        v-if="isExtRecycle"
-                        class="pack-cfg-tree-col pack-cfg-tree-col--extfill"
-                        :class="isExtInfoFilled(data) ? 'is-filled' : 'is-empty'"
-                      >{{ isExtInfoFilled(data) ? '已填写' : '未填写' }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--op" @click.stop>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="code" label="包编码" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="name" label="包名称" min-width="120" sortable show-overflow-tooltip />
+                    <el-table-column label="包数量" width="70" align="center">
+                      <template #default="{ row }">{{ packEntryQty(row) }}</template>
+                    </el-table-column>
+                    <el-table-column label="数量" width="70" align="center">
+                      <template #default="{ row }">{{ calcDraftQty(row.items) }}</template>
+                    </el-table-column>
+                    <el-table-column prop="category" label="包类别" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="dept" label="科室" min-width="90" show-overflow-tooltip />
+                    <el-table-column v-if="isExtRecycle" label="详细信息" width="80" align="center">
+                      <template #default="{ row }">
+                        <span :class="isExtInfoFilled(row) ? 'is-filled' : 'is-empty'">{{ isExtInfoFilled(row) ? '已填写' : '未填写' }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column v-if="!billViewOnly" label="操作" :width="isExtRecycle ? 100 : 70" align="center" fixed="right">
+                      <template #default="{ row }">
                         <el-button
                           v-if="isExtRecycle"
                           type="primary"
                           link
                           size="small"
-                          @click.stop="openExtInfoForPack(data.id)"
+                          @click.stop="openExtInfoForPack(row.id)"
                         >详细</el-button>
                         <el-button
-                          v-if="!billViewOnly"
                           type="danger"
                           link
                           size="small"
-                          @click.stop="removeBillPack(data.id)"
+                          @click.stop="removeBillPack(row.id)"
                         >删除</el-button>
-                      </span>
-                    </div>
-                  </template>
-                </el-tree>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </div>
                 <div class="bill-pack-image-box">
                   <div class="bill-pack-image-hd">
                     包图片
@@ -547,9 +545,14 @@
                   </div>
                 </div>
               </div>
+              <div
+                class="bill-split-handle"
+                title="左右拖动调整宽度"
+                @mousedown.prevent="onBillSplitDown"
+              ></div>
               <div class="pack-cfg-main">
                 <div class="add-dialog-table-wrap">
-                  <el-table :data="draftItems" border height="100%" class="detail-table add-draft-table">
+                  <el-table ref="billProductTableRef" :data="draftItems" border height="100%" class="detail-table add-draft-table">
                     <el-table-column type="index" label="序号" width="64" align="center" />
                     <el-table-column prop="instrumentCode" label="产品编码" min-width="120" show-overflow-tooltip />
                     <el-table-column prop="instrumentName" label="产品名称" min-width="140" sortable show-overflow-tooltip />
@@ -648,7 +651,7 @@
           :close-on-click-modal="false"
           modal-class="recycle-pack-cfg-modal"
           class="add-item-dialog pack-cfg-dialog"
-          @opened="loadPackCfgPage"
+          @opened="onPackCfgOpened"
           @closed="resetPackCfg"
         >
           <template #header>
@@ -675,34 +678,35 @@
                 </el-form-item>
               </el-form>
             </div>
-            <div class="pack-cfg-body">
-              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--wide">
-                <div class="pack-cfg-tree-hd pack-cfg-tree-hd--wide">
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--code">包编码</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--name">包名称</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--cat">包类别</span>
-                  <span class="pack-cfg-tree-col pack-cfg-tree-col--dept">科室</span>
+            <div ref="packCfgSplitRef" class="pack-cfg-body pack-cfg-split-body">
+              <div class="pack-cfg-tree-pane pack-cfg-tree-pane--wide" :style="packCfgLeftPaneStyle">
+                <div class="add-dialog-table-wrap">
+                  <el-table
+                    ref="packCfgPackTableRef"
+                    v-loading="packCfgLoading"
+                    :data="packCfgTreeData"
+                    border
+                    height="100%"
+                    class="detail-table add-draft-table"
+                    empty-text="暂无器械包"
+                    highlight-current-row
+                    row-key="id"
+                    @row-click="onPackCfgRowClick"
+                    @selection-change="onPackCfgPackSelectionChange"
+                  >
+                    <el-table-column type="selection" width="48" align="center" header-align="center" reserve-selection />
+                    <el-table-column prop="code" label="包编码" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="name" label="包名称" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="category" label="包类别" min-width="90" show-overflow-tooltip />
+                    <el-table-column prop="dept" label="科室" min-width="90" show-overflow-tooltip />
+                  </el-table>
                 </div>
-                <el-tree
-                  ref="packCfgTreeRef"
-                  class="pack-cfg-tree"
-                  :data="packCfgTreeData"
-                  node-key="id"
-                  highlight-current
-                  :expand-on-click-node="false"
-                  @node-click="onPackCfgTreeClick"
-                  @current-change="onPackCfgTreeCurrentChange"
-                >
-                  <template #default="{ data }">
-                    <div class="pack-cfg-tree-leaf">
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--code" :title="data.code">{{ data.code }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--name" :title="data.name">{{ data.name }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--cat" :title="data.category">{{ data.category }}</span>
-                      <span class="pack-cfg-tree-col pack-cfg-tree-col--dept" :title="data.dept">{{ data.dept }}</span>
-                    </div>
-                  </template>
-                </el-tree>
               </div>
+              <div
+                class="bill-split-handle"
+                title="左右拖动调整宽度"
+                @mousedown.prevent="onPackCfgSplitDown"
+              ></div>
               <div class="pack-cfg-main">
                 <div class="add-dialog-table-wrap">
                   <el-table
@@ -711,7 +715,7 @@
                     :data="packCfgPagedItems"
                     border
                     height="100%"
-                    class="detail-table"
+                    class="detail-table add-draft-table"
                     @selection-change="onPackCfgItemSelectionChange"
                   >
                     <el-table-column type="selection" width="48" align="center" header-align="center" />
@@ -747,7 +751,7 @@
           <template #footer>
             <div class="add-dialog-ft">
               <el-button @click="packCfgVisible = false">取消</el-button>
-              <el-button type="primary" :disabled="!packCfgSelectedPack" @click="confirmPackCfg">确定</el-button>
+              <el-button type="primary" :disabled="!packCfgCheckedPacks.length && !packCfgSelectedPack" @click="confirmPackCfg">确定</el-button>
             </div>
           </template>
         </el-dialog>
@@ -1275,7 +1279,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Check, Close, Plus, Printer, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
@@ -1681,11 +1685,29 @@ const packCfgAllRows = ref([])
 const packCfgSelectedPack = ref(null)
 const packCfgItemRows = ref([])
 const packCfgItemSelected = ref([])
+const packCfgCheckedPacks = ref([])
 const packCfgCurrentPackId = ref('')
 const packCfgPage = ref(1)
 const packCfgPageSize = ref(10)
-const packCfgTreeRef = ref(null)
-const billPackTreeRef = ref(null)
+const packCfgPackTableRef = ref(null)
+const packCfgSplitRef = ref(null)
+const packCfgLeftWidth = ref(420)
+const packCfgSplitDragging = ref(false)
+const packCfgLeftPaneStyle = computed(() => ({
+  width: `${packCfgLeftWidth.value}px`,
+  flex: `0 0 ${packCfgLeftWidth.value}px`,
+  maxWidth: 'none'
+}))
+const billPackTableRef = ref(null)
+const billProductTableRef = ref(null)
+const billSplitRef = ref(null)
+const billLeftWidth = ref(642)
+const billSplitDragging = ref(false)
+const billLeftPaneStyle = computed(() => ({
+  width: `${billLeftWidth.value}px`,
+  flex: `0 0 ${billLeftWidth.value}px`,
+  maxWidth: 'none'
+}))
 const packCfgTableRef = ref(null)
 const packCfgDeptName = computed(() => findDept(form.value.deptId)?.deptName || '')
 function matchRegisterPackCategory(packCategory) {
@@ -1977,6 +1999,15 @@ function calcDraftQty(productItems) {
   }, 0)
 }
 
+function packEntryQty(row) {
+  const n = Number(row?.packQty)
+  return Number.isFinite(n) && n > 0 ? n : 1
+}
+
+function isInstrumentDraftLine(item) {
+  return !!(item?.instrumentId || item?.instrumentCode)
+}
+
 function syncRecycleQtyFromDraft() {
   form.value.qty = billPackEntries.value.reduce((sum, pack) => sum + calcDraftQty(pack.items), 0)
 }
@@ -2019,7 +2050,8 @@ function selectBillPack(packId) {
   activeBillPackId.value = packId || ''
   billPackImageIndex.value = 0
   nextTick(() => {
-    if (packId) billPackTreeRef.value?.setCurrentKey?.(packId)
+    const pack = (billPackEntries.value || []).find((x) => x.id === packId) || null
+    billPackTableRef.value?.setCurrentRow?.(pack)
   })
   if (packId) hydrateBillPackImages(packId)
 }
@@ -2168,6 +2200,7 @@ function rebuildBillPackEntriesFromProducts(productItems, meta = {}) {
         category: item.packType || meta.packType || '',
         dept: item.deptName || findDept(item.deptId || meta.deptId)?.deptName || '',
         packType: item.packType || meta.packType || '',
+        packQty: 0,
         checked: false,
         urgent: false,
         infect: false,
@@ -2175,11 +2208,16 @@ function rebuildBillPackEntriesFromProducts(productItems, meta = {}) {
       })
     }
     const g = groups.get(key)
-    if (!g.code && item.packCode) g.code = item.packCode
-    if (!g.name && item.packName) g.name = item.packName
+    if (!g.code && (item.packCode || item.templateCode)) g.code = item.packCode || item.templateCode
+    if (!g.name && (item.packName || item.templateName)) g.name = item.packName || item.templateName
     if (!g.category && item.packType) g.category = item.packType
     if (Number(item.urgentFlag) === 1) g.urgent = true
     if (Number(item.infectFlag || item.contaminationFlag) === 1) g.infect = true
+    if (isInstrumentDraftLine(item)) {
+      if (!g.packQty) g.packQty = 1
+    } else {
+      g.packQty += packEntryQty(item)
+    }
     g.items.push({ ...item })
   }
   billPackEntries.value = [...groups.values()]
@@ -3136,6 +3174,11 @@ onMounted(async () => {
   else if (active.value === 'ext-bill') await loadQueryList()
 })
 
+onBeforeUnmount(() => {
+  stopBillSplitDrag()
+  stopPackCfgSplitDrag()
+})
+
 onActivated(() => {
   restoreRegisterBillsIfNeeded()
   if (isRegisterTab.value) {
@@ -3334,11 +3377,13 @@ async function openAddDialog() {
   extInfoDraft.value = createExtInfoForm()
   extInfo.value = createExtInfoForm()
   extInfoFocusPackId.value = ''
+  billLeftWidth.value = isExtRecycle.value ? 678 : 642
   addVisible.value = true
   focusPackCodeInput()
 }
 
 async function resetAddForm() {
+  stopBillSplitDrag()
   editingIndex.value = -1
   billViewOnly.value = false
   currentBillStatus.value = BILL_STATUS.DRAFT
@@ -3354,11 +3399,56 @@ async function resetAddForm() {
   extInfo.value = createExtInfoForm()
   extInfoFocusPackId.value = ''
   extInfoVisible.value = false
+  billLeftWidth.value = isExtRecycle.value ? 678 : 642
 }
 
-function onBillPackTreeClick(data) {
-  if (!data?.id) return
-  selectBillPack(data.id)
+function onBillPackRowClick(row) {
+  if (!row?.id) return
+  selectBillPack(row.id)
+}
+
+function layoutBillTables() {
+  nextTick(() => {
+    billPackTableRef.value?.doLayout?.()
+    billProductTableRef.value?.doLayout?.()
+  })
+}
+
+let billSplitStartX = 0
+let billSplitStartW = 572
+
+function stopBillSplitDrag() {
+  if (!billSplitDragging.value) return
+  billSplitDragging.value = false
+  document.removeEventListener('mousemove', onBillSplitMove)
+  document.removeEventListener('mouseup', stopBillSplitDrag)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  layoutBillTables()
+}
+
+function onBillSplitMove(e) {
+  if (!billSplitDragging.value) return
+  const wrap = billSplitRef.value
+  if (!wrap) return
+  const total = wrap.clientWidth
+  const minL = 280
+  const minR = 360
+  const handle = 6
+  const maxL = Math.max(minL, total - minR - handle)
+  const next = Math.min(maxL, Math.max(minL, billSplitStartW + (e.clientX - billSplitStartX)))
+  billLeftWidth.value = next
+  layoutBillTables()
+}
+
+function onBillSplitDown(e) {
+  billSplitDragging.value = true
+  billSplitStartX = e.clientX
+  billSplitStartW = billLeftWidth.value
+  document.addEventListener('mousemove', onBillSplitMove)
+  document.addEventListener('mouseup', stopBillSplitDrag)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
 }
 
 function onPackCodeClear() {
@@ -3418,30 +3508,32 @@ function syncDeptFromPack(pack) {
   deptId.value = ownerDeptId
 }
 
-async function appendPackFromTemplate(pack) {
+async function appendPackFromTemplate(pack, opts = {}) {
   if (!pack?.id) return false
   const existed = billPackEntries.value.find((x) => x.id === pack.id)
   if (existed) {
     selectBillPack(existed.id)
     form.value.packCode = ''
     lastAppliedPackCode.value = ''
-    ElMessage.warning(`「${existed.name || existed.code}」已在列表中`)
-    focusPackCodeInput()
+    if (!opts.silent) ElMessage.warning(`「${existed.name || existed.code}」已在列表中`)
+    if (!opts.skipFocus) focusPackCodeInput()
     return false
   }
   const res = await http.get(`/md/templates/${pack.id}`)
   const tpl = res?.data?.template || pack
   if (!matchRegisterPackCategory(tpl.packCategory ?? pack.packCategory)) {
-    ElMessage.warning(
-      isExtRecycle.value
-        ? `「${tpl.templateName || tpl.templateCode}」不是外来器械包`
-        : `「${tpl.templateName || tpl.templateCode}」为外来器械包，请到外器回收录入`
-    )
+    if (!opts.silent) {
+      ElMessage.warning(
+        isExtRecycle.value
+          ? `「${tpl.templateName || tpl.templateCode}」不是外来器械包`
+          : `「${tpl.templateName || tpl.templateCode}」为外来器械包，请到外器回收录入`
+      )
+    }
     return false
   }
   const detailItems = (res?.data?.items || []).map(mapPackCfgItemRow)
   if (!detailItems.length) {
-    ElMessage.warning(`器械包「${tpl.templateName || tpl.templateCode}」暂无明细`)
+    if (!opts.silent) ElMessage.warning(`器械包「${tpl.templateName || tpl.templateCode}」暂无明细`)
     return false
   }
   syncDeptFromPack(tpl)
@@ -3478,6 +3570,7 @@ async function appendPackFromTemplate(pack) {
     category: packType,
     dept: tpl.ownerDeptName || findDept(tpl.ownerDeptId)?.deptName || '',
     packType,
+    packQty: 1,
     imageUrl: tpl.imageUrl || pack.imageUrl || '',
     imageLoaded: true,
     checked: false,
@@ -3492,8 +3585,8 @@ async function appendPackFromTemplate(pack) {
   form.value.packType = packType
   lastAppliedPackCode.value = ''
   syncRecycleQtyFromDraft()
-  ElMessage.success(`已录入「${tpl.templateName || tpl.templateCode}」，共 ${lines.length} 条明细`)
-  focusPackCodeInput()
+  if (!opts.silent) ElMessage.success(`已录入「${tpl.templateName || tpl.templateCode}」，共 ${lines.length} 条明细`)
+  if (!opts.skipFocus) focusPackCodeInput()
   return true
 }
 
@@ -3536,6 +3629,7 @@ function openBillDialog(row, realIndex, { viewOnly = false } = {}) {
   extInfoDraft.value = { ...createExtInfoForm(), ...(row.extInfo || {}) }
   extInfo.value = { ...extInfoDraft.value }
   extInfoFocusPackId.value = ''
+  billLeftWidth.value = isExtRecycle.value ? 678 : 642
   addVisible.value = true
   hydrateBillPackImages()
   if (!viewOnly) focusPackCodeInput()
@@ -3572,21 +3666,26 @@ function onPackConfig() {
   packCfgAllRows.value = []
   packCfgItemRows.value = []
   packCfgItemSelected.value = []
+  packCfgCheckedPacks.value = []
   packCfgCurrentPackId.value = ''
+  packCfgLeftWidth.value = 420
   packCfgVisible.value = true
 }
 
 function resetPackCfg() {
+  stopPackCfgSplitDrag()
   packCfgKeyword.value = ''
   packCfgAllRows.value = []
   packCfgSelectedPack.value = null
   packCfgItemRows.value = []
   packCfgItemSelected.value = []
+  packCfgCheckedPacks.value = []
   packCfgCurrentPackId.value = ''
   packCfgPage.value = 1
   packCfgPageSize.value = 10
   packCfgLoading.value = false
   packCfgItemLoading.value = false
+  packCfgLeftWidth.value = 420
 }
 
 function resetPackCfgQuery() {
@@ -3594,6 +3693,8 @@ function resetPackCfgQuery() {
   packCfgPage.value = 1
   packCfgItemRows.value = []
   packCfgCurrentPackId.value = ''
+  packCfgCheckedPacks.value = []
+  packCfgPackTableRef.value?.clearSelection?.()
   loadPackCfgPage()
 }
 
@@ -3601,6 +3702,8 @@ function searchPackCfgPage() {
   packCfgPage.value = 1
   packCfgItemRows.value = []
   packCfgCurrentPackId.value = ''
+  packCfgCheckedPacks.value = []
+  packCfgPackTableRef.value?.clearSelection?.()
   loadPackCfgPage()
 }
 
@@ -3621,7 +3724,23 @@ function onPackCfgItemSelectionChange(rows) {
   packCfgItemSelected.value = rows || []
 }
 
-function onPackCfgTreeCurrentChange(data) {
+function onPackCfgPackSelectionChange(rows) {
+  packCfgCheckedPacks.value = rows || []
+}
+
+function layoutPackCfgTables() {
+  nextTick(() => {
+    packCfgPackTableRef.value?.doLayout?.()
+    packCfgTableRef.value?.doLayout?.()
+  })
+}
+
+function onPackCfgOpened() {
+  loadPackCfgPage()
+  layoutPackCfgTables()
+}
+
+async function selectPackCfgRow(data) {
   if (!data?.id || !data?.raw) {
     packCfgSelectedPack.value = null
     packCfgCurrentPackId.value = ''
@@ -3629,15 +3748,51 @@ function onPackCfgTreeCurrentChange(data) {
   }
   packCfgSelectedPack.value = data.raw
   packCfgCurrentPackId.value = data.id
-}
-
-async function onPackCfgTreeClick(data) {
-  if (!data?.id || !data?.raw) return
-  packCfgSelectedPack.value = data.raw
-  packCfgCurrentPackId.value = data.id
-  packCfgTreeRef.value?.setCurrentKey?.(data.id)
+  packCfgPackTableRef.value?.setCurrentRow?.(data)
   packCfgPage.value = 1
   await loadPackCfgItems(data.id)
+}
+
+async function onPackCfgRowClick(row, column) {
+  if (column?.type === 'selection') return
+  await selectPackCfgRow(row)
+}
+
+let packCfgSplitStartX = 0
+let packCfgSplitStartW = 420
+
+function stopPackCfgSplitDrag() {
+  if (!packCfgSplitDragging.value) return
+  packCfgSplitDragging.value = false
+  document.removeEventListener('mousemove', onPackCfgSplitMove)
+  document.removeEventListener('mouseup', stopPackCfgSplitDrag)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  layoutPackCfgTables()
+}
+
+function onPackCfgSplitMove(e) {
+  if (!packCfgSplitDragging.value) return
+  const wrap = packCfgSplitRef.value
+  if (!wrap) return
+  const total = wrap.clientWidth
+  const minL = 240
+  const minR = 360
+  const handle = 6
+  const maxL = Math.max(minL, total - minR - handle)
+  const next = Math.min(maxL, Math.max(minL, packCfgSplitStartW + (e.clientX - packCfgSplitStartX)))
+  packCfgLeftWidth.value = next
+  layoutPackCfgTables()
+}
+
+function onPackCfgSplitDown(e) {
+  packCfgSplitDragging.value = true
+  packCfgSplitStartX = e.clientX
+  packCfgSplitStartW = packCfgLeftWidth.value
+  document.addEventListener('mousemove', onPackCfgSplitMove)
+  document.addEventListener('mouseup', stopPackCfgSplitDrag)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
 }
 
 async function loadPackCfgItems(templateId) {
@@ -3676,14 +3831,14 @@ async function loadPackCfgPage() {
     rows = rows.filter((r) => !form.value.deptId || r.ownerDeptId === form.value.deptId)
     rows = rows.filter((r) => matchRegisterPackCategory(r.packCategory))
     packCfgAllRows.value = rows
-    // 默认选中第一个包并加载明细
-    const first = packCfgTreeSource.value[0]
+    packCfgCheckedPacks.value = []
+    packCfgPackTableRef.value?.clearSelection?.()
+    // 默认预览第一个包明细，勾选由用户多选
+    const first = packCfgTreeData.value[0]
     if (first?.id) {
-      packCfgSelectedPack.value = first.raw || null
-      packCfgCurrentPackId.value = first.id
-      await loadPackCfgItems(first.id)
+      await selectPackCfgRow(first)
       await Promise.resolve()
-      packCfgTreeRef.value?.setCurrentKey?.(first.id)
+      packCfgPackTableRef.value?.setCurrentRow?.(first)
     } else {
       packCfgSelectedPack.value = null
       packCfgCurrentPackId.value = ''
@@ -3699,14 +3854,27 @@ async function loadPackCfgPage() {
 }
 
 async function confirmPackCfg() {
-  const pack = packCfgSelectedPack.value
-  if (!pack?.id) {
-    ElMessage.warning('请先在左侧选择一个器械包')
+  const checked = (packCfgCheckedPacks.value || []).map((row) => row?.raw).filter((p) => p?.id)
+  const packs = checked.length ? checked : (packCfgSelectedPack.value?.id ? [packCfgSelectedPack.value] : [])
+  if (!packs.length) {
+    ElMessage.warning('请先在左侧勾选器械包')
     return
   }
   try {
-    const ok = await appendPackFromTemplate(pack)
-    if (ok) packCfgVisible.value = false
+    let added = 0
+    let skipped = 0
+    for (const pack of packs) {
+      const ok = await appendPackFromTemplate(pack, { silent: true, skipFocus: true })
+      if (ok) added += 1
+      else skipped += 1
+    }
+    if (added) {
+      ElMessage.success(added === 1 ? '已录入 1 个器械包' : `已录入 ${added} 个器械包`)
+      packCfgVisible.value = false
+      focusPackCodeInput()
+    } else if (skipped) {
+      ElMessage.warning('所选器械包均未能录入')
+    }
   } catch (e) {
     ElMessage.error(e?.message || '加载器械包明细失败')
   }
@@ -4535,26 +4703,92 @@ async function submit() {
 }
 .pack-cfg-tree-pane--wide {
   width: 420px;
+  max-width: none;
+  height: auto;
+  align-self: stretch;
+  min-height: 0;
+}
+.pack-cfg-split-body {
+  gap: 0;
+  align-items: stretch;
+}
+.pack-cfg-split-body .add-dialog-table-wrap {
+  flex: 1;
+  min-height: 0;
+}
+.pack-cfg-split-body .add-dialog-table-wrap :deep(.el-table) {
+  height: 100% !important;
+}
+.pack-cfg-split-body .add-draft-table :deep(.el-table__header .el-table__cell) {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.pack-cfg-split-body .add-draft-table :deep(.el-table__header-wrapper th) {
+  height: 40px;
+}
+.pack-cfg-split-body .add-draft-table :deep(.el-table__body .el-table__cell) {
+  height: 40px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.pack-cfg-split-body .add-draft-table :deep(.el-table__body .cell) {
+  line-height: 23px;
 }
 .pack-cfg-tree-pane--bill {
   /* 列宽 + 列间距，右侧明细贴左 */
-  width: 572px;
-  flex: 0 0 572px;
-  max-width: 60%;
+  width: 642px;
+  flex: 0 0 642px;
+  max-width: none;
+  height: auto;
+  align-self: stretch;
+  min-height: 0;
 }
 .pack-cfg-tree-pane--bill.pack-cfg-tree-pane--ext {
-  width: 608px;
-  flex: 0 0 608px;
+  width: 678px;
+  flex: 0 0 678px;
+}
+.bill-pack-table-wrap {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+.bill-split-handle {
+  flex: 0 0 6px;
+  width: 6px;
+  align-self: stretch;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+}
+.bill-split-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: #d7dee8;
+  border-radius: 1px;
+}
+.bill-split-handle:hover::after,
+.bill-split-handle:active::after {
+  background: #409eff;
 }
 .bill-pack-image-box {
-  flex: 0 0 50%;
-  height: 50%;
-  min-height: 50%;
-  max-height: 50%;
+  flex: 0 0 42%;
+  width: 100%;
+  min-height: 140px;
+  max-height: 46%;
   display: flex;
   flex-direction: column;
+  border: 0;
   border-top: 1px solid #e6eaf0;
+  border-radius: 0;
   background: #fff;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .bill-pack-image-hd {
   flex-shrink: 0;
@@ -4717,6 +4951,14 @@ async function submit() {
 .bill-detail-body {
   flex: 1;
   min-height: 0;
+  align-items: stretch;
+}
+.bill-detail-body .pack-cfg-main {
+  min-height: 0;
+  align-self: stretch;
+}
+.bill-split-body {
+  gap: 0;
 }
 .pack-cfg-tree-hd {
   flex-shrink: 0;
@@ -4754,6 +4996,38 @@ async function submit() {
 }
 .bill-detail-body .add-draft-table :deep(.el-table__header-wrapper th) {
   height: 40px;
+}
+.bill-detail-body .add-draft-table :deep(.el-table__body tr) {
+  height: 40px;
+}
+.bill-detail-body .add-draft-table :deep(.el-table__body .el-table__cell) {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.bill-detail-body .add-draft-table :deep(.el-table__body .cell) {
+  line-height: 40px;
+  height: 40px;
+}
+.bill-detail-body .add-draft-table :deep(.el-checkbox) {
+  height: 22px;
+  margin: 0;
+}
+.bill-detail-body .add-draft-table :deep(.el-checkbox__label) {
+  display: none;
+}
+.bill-detail-body .add-draft-table :deep(.el-button.is-link) {
+  height: 23px;
+  padding: 0;
+  line-height: 23px;
+}
+.bill-detail-body .is-filled {
+  color: #16a34a;
+  font-weight: 600;
+}
+.bill-detail-body .is-empty {
+  color: #94a3b8;
+  font-weight: 600;
 }
 .bill-detail-body .add-draft-table :deep(td.el-table-fixed-column--right) {
   background: #fff;
@@ -4954,6 +5228,17 @@ async function submit() {
   flex-direction: column;
   gap: 3px;
   overflow: hidden;
+  height: auto;
+  align-self: stretch;
+  min-height: 0;
+}
+.bill-detail-body .pack-cfg-main .add-dialog-table-wrap,
+.bill-detail-body .bill-pack-table-wrap {
+  flex: 1;
+  min-height: 0;
+}
+.bill-detail-body .add-dialog-table-wrap :deep(.el-table) {
+  height: 100% !important;
 }
 .pack-cfg-main .add-dialog-table-wrap {
   flex: 1;

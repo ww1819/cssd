@@ -17,6 +17,7 @@ import com.cssd.infra.entity.CssdPackTemplate;
 import com.cssd.infra.entity.CssdStaff;
 import com.cssd.infra.entity.CssdUseCheck;
 import com.cssd.infra.entity.CssdUseCheckItem;
+import com.cssd.infra.entity.CssdWarehouse;
 import com.cssd.infra.mapper.CssdApplyBillMapper;
 import com.cssd.infra.mapper.CssdApplyItemMapper;
 import com.cssd.infra.mapper.CssdCartMapper;
@@ -27,6 +28,7 @@ import com.cssd.infra.mapper.CssdOnceLotMapper;
 import com.cssd.infra.mapper.CssdPackInstanceMapper;
 import com.cssd.infra.mapper.CssdPackTemplateMapper;
 import com.cssd.infra.mapper.CssdStaffMapper;
+import com.cssd.infra.mapper.CssdWarehouseMapper;
 import com.cssd.infra.mapper.CssdUseCheckItemMapper;
 import com.cssd.infra.mapper.CssdUseCheckMapper;
 import com.cssd.security.LoginUser;
@@ -46,6 +48,7 @@ public class DistUseService {
     private final CssdDistItemMapper distItemMapper;
     private final CssdPackInstanceMapper instanceMapper;
     private final CssdPackTemplateMapper templateMapper;
+    private final CssdWarehouseMapper warehouseMapper;
     private final CssdCartMapper cartMapper;
     private final CssdUseCheckMapper useCheckMapper;
     private final CssdUseCheckItemMapper useCheckItemMapper;
@@ -57,6 +60,7 @@ public class DistUseService {
     public DistUseService(FlowSupport support, CssdApplyBillMapper applyBillMapper, CssdApplyItemMapper applyItemMapper,
                           CssdDistBillMapper distBillMapper, CssdDistItemMapper distItemMapper,
                           CssdPackInstanceMapper instanceMapper, CssdPackTemplateMapper templateMapper,
+                          CssdWarehouseMapper warehouseMapper,
                           CssdCartMapper cartMapper, CssdUseCheckMapper useCheckMapper,
                           CssdUseCheckItemMapper useCheckItemMapper, CssdStaffMapper staffMapper,
                           CssdHisSyncLogMapper hisLogMapper, CssdOnceLotMapper onceLotMapper, HisAdapter hisAdapter) {
@@ -67,6 +71,7 @@ public class DistUseService {
         this.distItemMapper = distItemMapper;
         this.instanceMapper = instanceMapper;
         this.templateMapper = templateMapper;
+        this.warehouseMapper = warehouseMapper;
         this.cartMapper = cartMapper;
         this.useCheckMapper = useCheckMapper;
         this.useCheckItemMapper = useCheckItemMapper;
@@ -86,10 +91,13 @@ public class DistUseService {
         bill.setOrgId(applyOrgId);
         bill.setOrgCode(support.orgCodeOf(applyOrgId));
         bill.setBillNo(support.billNo("SL"));
-        bill.setBillStatus("submitted");
+        bill.setFormNo(support.distApplyBillNo());
+        boolean draft = isDraftFlag(body);
+        bill.setBillStatus(draft ? "draft" : "submitted");
         bill.setDeptId(dept.getId());
         bill.setDeptCode(dept.getDeptCode());
         bill.setDeptName(dept.getDeptName());
+        fillWarehouse(bill, body, draft);
         bill.setApplyType(str(body.getOrDefault("applyType", "dept")));
         bill.setSurgeryName(str(body.get("surgeryName")));
         bill.setPatientNo(str(body.get("patientNo")));
@@ -97,16 +105,112 @@ public class DistUseService {
         bill.setApplicantId(user.getStaffId());
         bill.setApplicantNo(user.getStaffNo());
         bill.setApplicantName(user.getStaffName());
-        bill.setSubmittedAt(support.now());
+        if (!draft) {
+            bill.setSubmittedAt(support.now());
+        }
         bill.setRemark(str(body.get("remark")));
         applyBillMapper.insert(bill);
-        List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
+        replaceApplyItems(bill, body.get("items"));
+        return bill;
+    }
+
+    @Transactional
+    public CssdApplyBill updateApply(String id, Map<String, Object> body) {
+        CssdApplyBill bill = requireDraftApply(id);
+        CssdDept dept = support.dept(String.valueOf(body.get("deptId")));
+        String applyOrgId = support.writeOrgId(support.resolveDeptOrgId(dept.getCampusId()));
+        if (bill.getOrgId() != null && applyOrgId != null && !bill.getOrgId().equals(applyOrgId)) {
+            throw new BizException("不能把发放申请改到其他机构");
+        }
+        bill.setDeptId(dept.getId());
+        bill.setDeptCode(dept.getDeptCode());
+        bill.setDeptName(dept.getDeptName());
+        fillWarehouse(bill, body, true);
+        bill.setRemark(str(body.get("remark")));
+        applyBillMapper.updateById(bill);
+        replaceApplyItems(bill, body.get("items"));
+        return bill;
+    }
+
+    @Transactional
+    public CssdApplyBill submitDraftApply(String id) {
+        CssdApplyBill bill = requireDraftApply(id);
+        List<CssdApplyItem> items = applyItemMapper.selectList(new LambdaQueryWrapper<CssdApplyItem>()
+                .eq(CssdApplyItem::getBillId, bill.getId()));
         if (items == null || items.isEmpty()) {
             throw new BizException("请添加申请明细");
         }
+        if (bill.getWarehouseId() == null || bill.getWarehouseId().isBlank()) {
+            throw new BizException("请选择仓库");
+        }
+        for (CssdApplyItem item : items) {
+            CssdPackTemplate tpl = templateMapper.selectById(item.getTemplateId());
+            if (tpl == null) {
+                throw new BizException("包模板不存在");
+            }
+            assertWarehouseStock(bill, tpl, item.getQty() == null ? 1 : item.getQty());
+        }
+        if (bill.getFormNo() == null || bill.getFormNo().isBlank()) {
+            bill.setFormNo(support.distApplyBillNo());
+        }
+        bill.setBillStatus("submitted");
+        bill.setSubmittedAt(support.now());
+        applyBillMapper.updateById(bill);
+        return bill;
+    }
+
+    @Transactional
+    public void fillMissingFormNos(List<CssdApplyBill> bills) {
+        if (bills == null || bills.isEmpty()) {
+            return;
+        }
+        for (CssdApplyBill bill : bills) {
+            if (bill == null) {
+                continue;
+            }
+            if (bill.getFormNo() != null && !bill.getFormNo().isBlank()) {
+                continue;
+            }
+            bill.setFormNo(support.distApplyBillNo());
+            applyBillMapper.updateById(bill);
+        }
+    }
+
+    @Transactional
+    public void deleteDraftApply(String id) {
+        CssdApplyBill bill = requireDraftApply(id);
+        applyItemMapper.delete(new LambdaQueryWrapper<CssdApplyItem>().eq(CssdApplyItem::getBillId, bill.getId()));
+        applyBillMapper.deleteById(bill.getId());
+    }
+
+    private CssdApplyBill requireDraftApply(String id) {
+        CssdApplyBill bill = applyBillMapper.selectById(id);
+        if (bill == null) {
+            throw new BizException(404, "发放申请不存在");
+        }
+        support.requireOrg(bill.getOrgId());
+        if (!"draft".equals(bill.getBillStatus())) {
+            throw new BizException("仅待发放单据可修改或删除");
+        }
+        return bill;
+    }
+
+    private void replaceApplyItems(CssdApplyBill bill, Object rawItems) {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) rawItems;
+        if (items == null || items.isEmpty()) {
+            throw new BizException("请添加申请明细");
+        }
+        applyItemMapper.delete(new LambdaQueryWrapper<CssdApplyItem>().eq(CssdApplyItem::getBillId, bill.getId()));
         int line = 1;
         for (Map<String, Object> it : items) {
             CssdPackTemplate tpl = templateMapper.selectById(String.valueOf(it.get("templateId")));
+            if (tpl == null) {
+                throw new BizException("包模板不存在");
+            }
+            support.requireOrg(tpl.getOrgId());
+            int qty = parseQty(it.get("qty"));
+            assertWarehouseStock(bill, tpl, qty);
             CssdApplyItem row = new CssdApplyItem();
             row.setId(support.id());
             row.setBillId(bill.getId());
@@ -115,12 +219,75 @@ public class DistUseService {
             row.setTemplateId(tpl.getId());
             row.setTemplateCode(tpl.getTemplateCode());
             row.setTemplateName(tpl.getTemplateName());
-            row.setQty(it.get("qty") instanceof Number n ? n.intValue() : 1);
+            row.setQty(qty);
             row.setDistQty(0);
             row.setRecycleQty(0);
             applyItemMapper.insert(row);
         }
-        return bill;
+    }
+
+    private void fillWarehouse(CssdApplyBill bill, Map<String, Object> body, boolean required) {
+        String warehouseId = str(body.get("warehouseId"));
+        if (warehouseId.isBlank()) {
+            if (required) {
+                throw new BizException("请选择仓库");
+            }
+            return;
+        }
+        CssdWarehouse warehouse = warehouseMapper.selectById(warehouseId);
+        if (warehouse == null) {
+            throw new BizException("仓库不存在");
+        }
+        support.requireOrg(warehouse.getOrgId());
+        if (bill.getOrgId() != null && warehouse.getOrgId() != null && !bill.getOrgId().equals(warehouse.getOrgId())) {
+            throw new BizException("不能选择其他机构仓库");
+        }
+        bill.setWarehouseId(warehouse.getId());
+        bill.setWarehouseCode(warehouse.getWarehouseCode());
+        bill.setWarehouseName(warehouse.getWarehouseName());
+    }
+
+    private void assertWarehouseStock(CssdApplyBill bill, CssdPackTemplate tpl, int qty) {
+        if (bill.getWarehouseId() == null || bill.getWarehouseId().isBlank()) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        Long stock = instanceMapper.selectCount(new LambdaQueryWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getWarehouseId, bill.getWarehouseId())
+                .eq(CssdPackInstance::getTemplateId, tpl.getId())
+                .eq(CssdPackInstance::getStatus, "stored")
+                .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                .and(w -> w.isNull(CssdPackInstance::getExpireDate).or().ge(CssdPackInstance::getExpireDate, today)));
+        int available = stock == null ? 0 : stock.intValue();
+        if (qty > available) {
+            throw new BizException((tpl.getTemplateName() == null ? "该包" : tpl.getTemplateName())
+                    + " 仓库库存不足，当前库存 " + available);
+        }
+    }
+
+    private static int parseQty(Object raw) {
+        int qty = 1;
+        if (raw instanceof Number n) {
+            qty = n.intValue();
+        } else if (raw != null) {
+            try {
+                qty = Integer.parseInt(String.valueOf(raw).trim());
+            } catch (NumberFormatException ignored) {
+                qty = 1;
+            }
+        }
+        if (qty < 1) {
+            throw new BizException("申请数量必须大于0");
+        }
+        return qty;
+    }
+
+    private static boolean isDraftFlag(Map<String, Object> body) {
+        Object draft = body.get("draft");
+        if (Boolean.TRUE.equals(draft) || "true".equalsIgnoreCase(String.valueOf(draft)) || "1".equals(String.valueOf(draft))) {
+            return true;
+        }
+        return "draft".equals(String.valueOf(body.getOrDefault("billStatus", "")));
     }
 
     @Transactional

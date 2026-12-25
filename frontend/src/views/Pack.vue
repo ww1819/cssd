@@ -156,8 +156,8 @@
             <el-button type="primary" :icon="Plus" @click="openManualPackDialog">手工新增包</el-button>
             <el-button type="primary" :icon="Plus" @click="openRefBillDialog">引用清洗单</el-button>
           </div>
-          <div class="pack-cfg-body bill-detail-body">
-            <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill">
+          <div ref="billSplitRef" class="pack-cfg-body bill-detail-body bill-split-body">
+            <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill" :style="billLeftPaneStyle">
               <div class="add-dialog-table-wrap">
                 <el-table
                   ref="linkedTableRef"
@@ -198,9 +198,15 @@
                 </el-table>
               </div>
             </div>
+            <div
+              class="bill-split-handle"
+              title="左右拖动调整宽度"
+              @mousedown.prevent="onBillSplitDown"
+            ></div>
             <div class="pack-cfg-main">
               <div class="add-dialog-table-wrap">
                 <el-table
+                  ref="linkedProductTableRef"
                   :data="linkedActiveProducts"
                   border
                   height="100%"
@@ -369,7 +375,7 @@
         </template>
         <div class="add-dialog-main" v-loading="refBillLoading">
           <div class="add-action-box">
-            <span class="manage-view-hint">状态为已清洗、未清洗、清洗中。仅已清洗且检测合格的清洗单可勾选，未清洗和清洗中不能打包</span>
+            <span class="manage-view-hint">状态为已清洗、未清洗、清洗中。仅已清洗且检测合格、仍有剩余数量的清洗单可勾选；未检测、不合格、未清洗和清洗中不能打包</span>
             <el-button size="small" :icon="Refresh" @click="loadRefBillCandidates">刷新</el-button>
           </div>
           <div class="add-dialog-table-wrap">
@@ -401,6 +407,9 @@
                 <template #default="{ row }">
                   <el-tag :type="refStatusTagType(billWashStatus(row))" size="small" effect="light">{{ billWashStatus(row) }}</el-tag>
                 </template>
+              </el-table-column>
+              <el-table-column label="检测" width="88" align="center" header-align="center">
+                <template #default="{ row }">{{ billCheckLabel(row) }}</template>
               </el-table-column>
               <el-table-column label="完成时间" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">{{ formatCreatedAt(row.finishedAt) }}</template>
@@ -475,8 +484,8 @@
               </el-form-item>
             </el-form>
           </div>
-          <div class="pack-cfg-body bill-detail-body">
-            <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill">
+          <div ref="viewSplitRef" class="pack-cfg-body bill-detail-body bill-split-body">
+            <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill" :style="billLeftPaneStyle">
               <div class="add-dialog-table-wrap">
                 <el-table
                   ref="viewLinkedTableRef"
@@ -512,9 +521,15 @@
                 </el-table>
               </div>
             </div>
+            <div
+              class="bill-split-handle"
+              title="左右拖动调整宽度"
+              @mousedown.prevent="onViewSplitDown"
+            ></div>
             <div class="pack-cfg-main">
               <div class="add-dialog-table-wrap">
                 <el-table
+                  ref="viewProductTableRef"
                   :data="viewLinkedActiveProducts"
                   border
                   height="100%"
@@ -691,7 +706,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Check, Close, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
@@ -721,6 +736,8 @@ const viewRow = ref(null)
 const viewLinkedPacks = ref([])
 const viewLinkedActiveId = ref('')
 const viewLinkedTableRef = ref(null)
+const viewProductTableRef = ref(null)
+const viewSplitRef = ref(null)
 const viewGraphIndex = ref(0)
 const printVisible = ref(false)
 const printSaving = ref(false)
@@ -760,6 +777,15 @@ const viewPackImages = computed(() => toImageList(viewPack.value?.imageUrl))
 const linkedPacks = ref([])
 const linkedActiveId = ref('')
 const linkedTableRef = ref(null)
+const linkedProductTableRef = ref(null)
+const billSplitRef = ref(null)
+const billLeftWidth = ref(620)
+const billSplitDragging = ref(false)
+const billLeftPaneStyle = computed(() => ({
+  width: `${billLeftWidth.value}px`,
+  flex: `0 0 ${billLeftWidth.value}px`,
+  maxWidth: 'none'
+}))
 const packGraphIndex = ref(0)
 const manualPackVisible = ref(false)
 const manualPackLoading = ref(false)
@@ -1581,6 +1607,19 @@ function billWashStatus(row) {
   return labeled || '未清洗'
 }
 
+function isWashCheckPass(v) {
+  const s = String(v || '').trim().toLowerCase()
+  return s === 'pass' || s === '合格'
+}
+
+function billCheckLabel(row) {
+  const raw = row?.checkResult || row?.packs?.[0]?.checkResult || ''
+  if (isWashCheckPass(raw)) return '合格'
+  const s = String(raw).trim().toLowerCase()
+  if (s === 'fail' || s === '不合格') return '不合格'
+  return '未检测'
+}
+
 function isWashItemPackReady(it) {
   if (!it) return false
   if (it.packReady === true || it.packReady === 'true') {
@@ -1588,8 +1627,7 @@ function isWashItemPackReady(it) {
   }
   const status = normalizeWashBatchStatus(it.batchStatus)
   const finished = status === 'finished' || status === 'done' || it.washStatus === '已清洗'
-  const passed = String(it.checkResult || '').trim().toLowerCase() === 'pass'
-  return finished && passed && Number(it.remainQty || 0) > 0
+  return finished && isWashCheckPass(it.checkResult) && Number(it.remainQty || 0) > 0
 }
 
 function billAlreadyLinked(row) {
@@ -1606,8 +1644,9 @@ function refStatusTagType(status) {
 
 function refBillSelectable(row) {
   if (billWashStatus(row) !== '已清洗') return false
-  if (String(row?.checkResult || row?.packs?.[0]?.checkResult || '').trim().toLowerCase() !== 'pass') return false
+  if (!isWashCheckPass(row?.checkResult || row?.packs?.[0]?.checkResult)) return false
   if (billAlreadyLinked(row)) return false
+  if (!(row?.packs || []).some((it) => isWashItemPackReady(it))) return false
   return true
 }
 
@@ -1653,7 +1692,7 @@ async function loadRefBillCandidates() {
 async function confirmRefBills() {
   const picked = (refBillSelected.value || []).filter((row) => refBillSelectable(row))
   if (!picked.length) {
-    ElMessage.warning('请先勾选已清洗且检测合格的清洗单')
+    ElMessage.warning('请先勾选已清洗、检测合格且仍有剩余的清洗单')
     return
   }
   const exist = new Set((linkedPacks.value || []).map((x) => x.washItemId || x.id).filter(Boolean))
@@ -2012,6 +2051,66 @@ async function loadDevices() {
   }
 }
 
+let billSplitStartX = 0
+let billSplitStartW = 620
+let billSplitWrap = null
+
+function layoutBillTables() {
+  nextTick(() => {
+    linkedTableRef.value?.doLayout?.()
+    linkedProductTableRef.value?.doLayout?.()
+    viewLinkedTableRef.value?.doLayout?.()
+    viewProductTableRef.value?.doLayout?.()
+  })
+}
+
+function stopBillSplitDrag() {
+  if (!billSplitDragging.value) return
+  billSplitDragging.value = false
+  billSplitWrap = null
+  document.removeEventListener('mousemove', onBillSplitMove)
+  document.removeEventListener('mouseup', stopBillSplitDrag)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  layoutBillTables()
+}
+
+function onBillSplitMove(e) {
+  if (!billSplitDragging.value) return
+  const wrap = billSplitWrap
+  if (!wrap) return
+  const total = wrap.clientWidth
+  const minL = 280
+  const minR = 360
+  const handle = 6
+  const maxL = Math.max(minL, total - minR - handle)
+  const next = Math.min(maxL, Math.max(minL, billSplitStartW + (e.clientX - billSplitStartX)))
+  billLeftWidth.value = next
+  layoutBillTables()
+}
+
+function startBillSplitDrag(e, wrap) {
+  if (!wrap) return
+  billSplitDragging.value = true
+  billSplitWrap = wrap
+  billSplitStartX = e.clientX
+  billSplitStartW = billLeftWidth.value
+  document.addEventListener('mousemove', onBillSplitMove)
+  document.addEventListener('mouseup', stopBillSplitDrag)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+
+function onBillSplitDown(e) {
+  startBillSplitDrag(e, billSplitRef.value)
+}
+
+function onViewSplitDown(e) {
+  startBillSplitDrag(e, viewSplitRef.value)
+}
+
+onBeforeUnmount(stopBillSplitDrag)
+
 onMounted(async () => {
   await loadStaffs()
   await loadDevices()
@@ -2262,6 +2361,41 @@ onMounted(async () => {
   width: 620px;
   flex: 0 0 620px;
   max-width: 58%;
+}
+.bill-split-body {
+  align-items: stretch;
+  gap: 0;
+}
+.bill-split-body .pack-cfg-tree-pane--bill {
+  max-width: none;
+  align-self: stretch;
+  min-height: 0;
+}
+.bill-split-body .pack-cfg-main {
+  align-self: stretch;
+  min-height: 0;
+}
+.bill-split-handle {
+  flex: 0 0 6px;
+  width: 6px;
+  align-self: stretch;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+}
+.bill-split-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: #d7dee8;
+  border-radius: 1px;
+}
+.bill-split-handle:hover::after,
+.bill-split-handle:active::after {
+  background: #409eff;
 }
 .pack-cfg-tree-pane--wide {
   width: 420px;

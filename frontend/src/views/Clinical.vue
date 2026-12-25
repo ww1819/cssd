@@ -317,7 +317,7 @@ async function loadList() {
     const res = await http.get('/apply', { params: { size: 100 } }).catch(() => null)
     const records = res?.data?.records
     if (Array.isArray(records) && records.length) {
-      rows.value = records.map((r, i) => ({
+      rows.value = records.filter((r) => String(r.billStatus || r.status || '') !== 'draft').map((r, i) => ({
         id: r.id || String(i),
         billNo: r.billNo || r.applyNo || '',
         applySource: r.applyType || r.applySource || 'dept',

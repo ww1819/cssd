@@ -45,6 +45,10 @@ public class FlowSupport {
         return billNoService.nextRecycleHsc();
     }
 
+    public String distApplyBillNo() {
+        return billNoService.nextDistApplyFf();
+    }
+
     public String id() {
         return IdUtils.uuid7();
     }

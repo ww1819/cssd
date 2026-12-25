@@ -45,5 +45,18 @@ public class CssdSterLoad extends BaseEntity {
     private String reviewStaffNo;
     private String reviewStaffName;
     private OffsetDateTime reviewedAt;
+    private String storeStatus;
+    private String storeStaffId;
+    private String storeStaffNo;
+    private String storeStaffName;
+    private OffsetDateTime storedAt;
+    private String warehouseId;
+    private String warehouseCode;
+    private String warehouseName;
+    private String countStatus;
+    private String countStaffId;
+    private String countStaffNo;
+    private String countStaffName;
+    private OffsetDateTime countedAt;
     private String remark;
 }

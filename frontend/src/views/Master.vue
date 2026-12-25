@@ -3295,7 +3295,7 @@ const authMenuTreeFull = [
         label: '清洗管理',
         children: [
           { id: 'wash-register', label: '清洗登记' },
-          { id: 'wash-manage', label: '清洗登记管理' },
+          { id: 'wash-manage', label: '清洗检查' },
           { id: 'wash-machine-end', label: '清洗机运行结束' }
         ]
       },
@@ -3312,7 +3312,11 @@ const authMenuTreeFull = [
       {
         id: 'warehouse-mgmt',
         label: '库房管理',
-        children: [{ id: 'bypass', label: '库存查询' }]
+        children: [
+          { id: 'ster-store', label: '复核入库' },
+          { id: 'bypass', label: '库存查询' },
+          { id: 'ster-count', label: '库存盘点' }
+        ]
       },
       { id: 'ster', label: '发放申请' }
     ]
@@ -3321,8 +3325,7 @@ const authMenuTreeFull = [
     id: 'dept-mgmt',
     label: '科室管理',
     children: [
-      { id: 'clinical', label: '科室申领与使用' },
-      { id: 'dept-item-apply', label: '物品申请' },
+      { id: 'clinical', label: '物品申请' },
       { id: 'dept-apply-query', label: '查询申请' },
       { id: 'dept-patient', label: '病人查询' },
       { id: 'dept-instrument-track', label: '器械追踪' }
@@ -3378,7 +3381,9 @@ function filterAuthMenuTree(nodes, allowedKeys) {
   if (allowed.has('pack')) allowed.add('pack-qc')
   if (allowed.has('pack') || allowed.has('ster') || allowed.has('ster-mgmt')) allowed.add('ster-workbench')
   if (allowed.has('ster-workbench') || allowed.has('ster-mgmt')) allowed.add('ster-review')
-  if (allowed.has('bypass')) allowed.add('warehouse-mgmt')
+  if (allowed.has('bypass') || allowed.has('ster-store') || allowed.has('ster-count')) allowed.add('warehouse-mgmt')
+  if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('ster-store')
+  if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('ster-count')
   const walk = (list) => {
     const out = []
     for (const n of list || []) {
@@ -5291,8 +5296,8 @@ const permDefaultMenus = {
   operator: '工位大厅、追溯查询',
   qc: '监测、召回、追溯、报表',
   delivery: '发放工位、追溯查询',
-  clinical: '科室申领与使用、追溯查询',
-  surgeon: '科室申领与使用、追溯查询'
+  clinical: '物品申请、追溯查询',
+  surgeon: '物品申请、追溯查询'
 }
 function collectMenuLabels(nodes, keySet, out = []) {
   for (const n of nodes || []) {

@@ -70,6 +70,9 @@ public class CssdPackInstance extends BaseEntity {
     private OffsetDateTime processPrintedAt;
     private OffsetDateTime legalPrintedAt;
     private OffsetDateTime storedAt;
+    private String warehouseId;
+    private String warehouseCode;
+    private String warehouseName;
     private String storeStaffId;
     private String storeStaffNo;
     private String storeStaffName;

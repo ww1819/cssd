@@ -99,7 +99,7 @@ async function go() {
       if (menuAuth.includes('station')) home = '/station'
       else if (menuAuth.includes('md') || menuAuth.some((k) => String(k).startsWith('md-'))) home = '/md'
       else if (menuAuth.includes('supply') || menuAuth.some((k) => ['recycle', 'wash', 'pack', 'ster', 'bypass'].some((p) => String(k).startsWith(p)))) home = '/recycle'
-      else if (menuAuth.includes('dept-mgmt') || menuAuth.includes('clinical')) home = '/clinical'
+      else if (menuAuth.includes('dept-mgmt') || menuAuth.includes('clinical') || menuAuth.includes('dept-item-apply')) home = '/clinical'
       else if (menuAuth.includes('trace')) home = '/trace'
       else if (menuAuth.includes('alerts')) home = '/alerts'
       else if (menuAuth.includes('adverse')) home = '/adverse'

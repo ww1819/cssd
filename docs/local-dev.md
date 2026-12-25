@@ -224,7 +224,7 @@ curl -X POST http://localhost:8081/api/auth/login -H "Content-Type: application/
 
 返回体里的 `data.token` 即为 JWT。业务接口带 `Authorization: Bearer <token>`。未登录访问 `/api/**` 返回 HTTP 401，正文 `{"code":401,"message":"未登录"}`。
 
-菜单：工位大厅、回收、清洗、配包/核包、灭菌/监测/放行、发放/入库、科室申领与使用、寄消/外来/一次性、追溯查询、告警与召回、主数据。
+菜单：工位大厅、回收、清洗、配包/核包、灭菌/监测/放行、发放/入库、物品申请、寄消/外来/一次性、追溯查询、告警与召回、主数据。
 
 ## 7. 常见问题
 

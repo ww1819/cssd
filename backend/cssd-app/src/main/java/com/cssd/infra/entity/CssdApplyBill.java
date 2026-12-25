@@ -12,10 +12,15 @@ public class CssdApplyBill extends BaseEntity {
     private String orgId;
     private String orgCode;
     private String billNo;
+    /** 发放申请单号，FF- 开头 */
+    private String formNo;
     private String billStatus;
     private String deptId;
     private String deptCode;
     private String deptName;
+    private String warehouseId;
+    private String warehouseCode;
+    private String warehouseName;
     private String campusId;
     private String campusCode;
     private String campusName;

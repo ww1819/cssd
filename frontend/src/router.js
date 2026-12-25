@@ -32,14 +32,16 @@ const router = createRouter({
         { path: 'pack-qc', component: Pack, meta: { packQc: true, title: '包装质控' } },
         { path: 'ster-workbench', component: SterRegister, meta: { title: '灭菌登记' } },
         { path: 'ster-review', component: SterRegister, meta: { sterReview: true, title: '监测复核' } },
+        { path: 'ster-store', component: SterRegister, meta: { sterStore: true, title: '复核入库' } },
+        { path: 'ster-count', component: SterRegister, meta: { sterCount: true, title: '库存盘点' } },
         { path: 'ster', redirect: '/dist-apply' },
         { path: 'dist-apply', component: DistApply, meta: { title: '发放申请' } },
         { path: 'dist', component: Dist },
         { path: 'adverse', component: Placeholder, meta: { title: '不良事件处理' } },
         { path: 'cost', component: Placeholder, meta: { title: '成本核算管理' } },
         { path: 'report', component: Placeholder, meta: { title: '报表统计管理' } },
-        { path: 'clinical', component: Clinical },
-        { path: 'dept/item-apply', component: Placeholder, meta: { title: '物品申请' } },
+        { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
+        { path: 'dept/item-apply', redirect: '/clinical' },
         { path: 'dept/apply-query', component: Placeholder, meta: { title: '查询申请' } },
         { path: 'dept/patient', component: Placeholder, meta: { title: '病人查询' } },
         { path: 'dept/instrument-track', component: Placeholder, meta: { title: '器械追踪' } },
@@ -62,7 +64,7 @@ function coldStartHome() {
       if (list.includes('md') || list.some((k) => String(k).startsWith('md-'))) return '/md'
       if (list.includes('trace')) return '/trace'
       if (list.includes('alerts')) return '/alerts'
-      if (list.includes('clinical') || list.includes('dept-mgmt')) return '/clinical'
+      if (list.includes('clinical') || list.includes('dept-item-apply') || list.includes('dept-mgmt')) return '/clinical'
       if (list.includes('adverse')) return '/adverse'
       if (list.includes('cost')) return '/cost'
       if (list.includes('report')) return '/report'

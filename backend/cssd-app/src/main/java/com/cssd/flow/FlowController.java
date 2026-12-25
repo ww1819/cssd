@@ -32,6 +32,7 @@ import com.cssd.infra.mapper.CssdSterLoadMapper;
 import com.cssd.infra.mapper.CssdWashBatchMapper;
 import com.cssd.infra.mapper.CssdWashItemMapper;
 import com.cssd.security.OrgScope;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -69,6 +70,7 @@ public class FlowController {
     private final CssdRecallMapper recallMapper;
     private final CssdRecallItemMapper recallItemMapper;
     private final OrgScope orgScope;
+    private final StockCountService stockCountService;
 
     public FlowController(RecycleWashPackService recycleWashPackService, SterMonitorService sterMonitorService,
                           DistUseService distUseService, BypassService bypassService, PrintService printService,
@@ -81,7 +83,7 @@ public class FlowController {
                           CssdApplyBillMapper applyBillMapper, CssdApplyItemMapper applyItemMapper,
                           CssdDistBillMapper distBillMapper,
                           CssdRecallMapper recallMapper, CssdRecallItemMapper recallItemMapper,
-                          OrgScope orgScope) {
+                          OrgScope orgScope, StockCountService stockCountService) {
         this.recycleWashPackService = recycleWashPackService;
         this.sterMonitorService = sterMonitorService;
         this.distUseService = distUseService;
@@ -105,6 +107,7 @@ public class FlowController {
         this.recallMapper = recallMapper;
         this.recallItemMapper = recallItemMapper;
         this.orgScope = orgScope;
+        this.stockCountService = stockCountService;
     }
 
     @PostMapping("/recycle/submit")
@@ -309,6 +312,9 @@ public class FlowController {
         if (q.getStatus() != null && !q.getStatus().isBlank()) {
             w.eq("status", q.getStatus());
         }
+        if (q.getWarehouseId() != null && !q.getWarehouseId().isBlank()) {
+            w.eq("warehouse_id", q.getWarehouseId());
+        }
         if (q.getKeyword() != null && !q.getKeyword().isBlank()) {
             w.and(x -> x.like("barcode", q.getKeyword()).or().like("template_name", q.getKeyword())
                     .or().like("template_code", q.getKeyword()));
@@ -355,6 +361,59 @@ public class FlowController {
     @PostMapping("/ster/{id}/review")
     public ApiResult<?> sterReview(@PathVariable String id) {
         return ApiResult.ok(sterMonitorService.review(id));
+    }
+
+    @PostMapping("/ster/{id}/store")
+    public ApiResult<?> sterStore(@PathVariable String id, @RequestBody(required = false) Map<String, String> body) {
+        String warehouseId = body == null ? null : body.get("warehouseId");
+        return ApiResult.ok(sterMonitorService.storeLoad(id, warehouseId));
+    }
+
+    @PostMapping("/ster/{id}/count")
+    public ApiResult<?> sterCount(@PathVariable String id) {
+        return ApiResult.ok(sterMonitorService.countLoad(id));
+    }
+
+    @GetMapping("/stock-count/next-bill-no")
+    public ApiResult<?> stockCountNextBillNo() {
+        return ApiResult.ok(stockCountService.nextBillNo());
+    }
+
+    @GetMapping("/stock-count")
+    public ApiResult<?> stockCountList(PageQuery q) {
+        return ApiResult.ok(stockCountService.list(q));
+    }
+
+    @GetMapping("/stock-count/{id}")
+    public ApiResult<?> stockCountDetail(@PathVariable String id) {
+        return ApiResult.ok(stockCountService.detail(id));
+    }
+
+    @PostMapping("/stock-count")
+    public ApiResult<?> stockCountSave(@RequestBody Map<String, Object> body) {
+        return ApiResult.ok(stockCountService.save(body));
+    }
+
+    @PostMapping("/stock-count/{id}/submit")
+    public ApiResult<?> stockCountSubmit(@PathVariable String id) {
+        return ApiResult.ok(stockCountService.submit(id));
+    }
+
+    @PostMapping("/stock-count/{id}/adjust")
+    public ApiResult<?> stockCountAdjust(@PathVariable String id) {
+        return ApiResult.ok(stockCountService.adjustProfitLoss(id));
+    }
+
+    @DeleteMapping("/stock-count/{id}")
+    public ApiResult<?> stockCountDelete(@PathVariable String id) {
+        stockCountService.delete(id);
+        return ApiResult.ok();
+    }
+
+    @PostMapping("/stock-count/{id}/delete")
+    public ApiResult<?> stockCountDeletePost(@PathVariable String id) {
+        stockCountService.delete(id);
+        return ApiResult.ok();
     }
 
     @PostMapping("/ster/{id}/release")
@@ -406,11 +465,35 @@ public class FlowController {
         return ApiResult.ok(distUseService.submitApply(body));
     }
 
+    @PostMapping("/apply/{id}")
+    public ApiResult<?> updateApply(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        return ApiResult.ok(distUseService.updateApply(id, body));
+    }
+
+    @PostMapping("/apply/{id}/submit")
+    public ApiResult<?> submitApply(@PathVariable String id) {
+        return ApiResult.ok(distUseService.submitDraftApply(id));
+    }
+
+    @DeleteMapping("/apply/{id}")
+    public ApiResult<?> deleteApply(@PathVariable String id) {
+        distUseService.deleteDraftApply(id);
+        return ApiResult.ok();
+    }
+
+    @PostMapping("/apply/{id}/delete")
+    public ApiResult<?> deleteApplyPost(@PathVariable String id) {
+        distUseService.deleteDraftApply(id);
+        return ApiResult.ok();
+    }
+
     @GetMapping("/apply")
     public ApiResult<?> applyList(PageQuery q) {
         QueryWrapper<CssdApplyBill> w = new QueryWrapper<CssdApplyBill>().orderByDesc("created_at");
         orgScope.applyListFilter(w);
-        return ApiResult.ok(applyBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
+        Page<CssdApplyBill> page = applyBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w);
+        distUseService.fillMissingFormNos(page.getRecords());
+        return ApiResult.ok(page);
     }
 
     @GetMapping("/apply/{id}/items")
@@ -494,8 +577,8 @@ public class FlowController {
     }
 
     @GetMapping("/trace")
-    public ApiResult<?> trace(@RequestParam String code) {
-        return ApiResult.ok(traceQueryService.byCode(code));
+    public ApiResult<?> trace(@RequestParam String code, @RequestParam(required = false) String loadId) {
+        return ApiResult.ok(traceQueryService.byCode(code, loadId));
     }
 
     @GetMapping("/alerts")

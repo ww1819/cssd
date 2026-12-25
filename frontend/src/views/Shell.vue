@@ -369,16 +369,15 @@ const recycleTitles = {
 
 const washTitles = {
   register: '清洗登记',
-  manage: '清洗登记管理',
+  manage: '清洗检查',
   'machine-end': '清洗机运行结束'
 }
 
 const tabDefaults = { '/md': 'org', '/recycle': 'regular', '/wash': 'register' }
 
-const supplyPaths = ['/recycle', '/wash', '/pack', '/pack-qc', '/ster-workbench', '/ster-review', '/ster', '/dist-apply', '/bypass']
+const supplyPaths = ['/recycle', '/wash', '/pack', '/pack-qc', '/ster-workbench', '/ster-review', '/ster', '/dist-apply', '/ster-store', '/bypass', '/ster-count']
 const deptPaths = [
   '/clinical',
-  '/dept/item-apply',
   '/dept/apply-query',
   '/dept/patient',
   '/dept/instrument-track'
@@ -412,7 +411,7 @@ const allMenus = [
         authId: 'wash',
         items: [
           { label: '清洗登记', path: '/wash', tab: 'register', authId: 'wash-register' },
-          { label: '清洗登记管理', path: '/wash', tab: 'manage', authId: 'wash-manage' },
+          { label: '清洗检查', path: '/wash', tab: 'manage', authId: 'wash-manage' },
           { label: '清洗机运行结束', path: '/wash', tab: 'machine-end', authId: 'wash-machine-end' }
         ]
       },
@@ -438,7 +437,11 @@ const allMenus = [
         title: '库房管理',
         icon: FirstAidKit,
         authId: 'bypass',
-        items: [{ label: '库存查询', path: '/bypass', authId: 'bypass' }]
+        items: [
+          { label: '复核入库', path: '/ster-store', authId: 'ster-store' },
+          { label: '库存查询', path: '/bypass', authId: 'bypass' },
+          { label: '库存盘点', path: '/ster-count', authId: 'ster-count' }
+        ]
       },
       {
         title: '发放管理',
@@ -458,8 +461,7 @@ const allMenus = [
         title: '科室业务',
         icon: OfficeBuilding,
         items: [
-          { label: '科室申领与使用', path: '/clinical', authId: 'clinical' },
-          { label: '物品申请', path: '/dept/item-apply', authId: 'dept-item-apply' },
+          { label: '物品申请', path: '/clinical', authId: 'clinical' },
           { label: '查询申请', path: '/dept/apply-query', authId: 'dept-apply-query' },
           { label: '病人查询', path: '/dept/patient', authId: 'dept-patient' },
           { label: '器械追踪', path: '/dept/instrument-track', authId: 'dept-instrument-track' }
@@ -551,6 +553,9 @@ function readMenuAuthSet() {
     if (set.has('pack')) set.add('pack-qc')
     if (set.has('pack') || set.has('ster') || set.has('ster-mgmt')) set.add('ster-workbench')
     if (set.has('ster-workbench') || set.has('ster-mgmt')) set.add('ster-review')
+    if (set.has('bypass') || set.has('warehouse-mgmt')) set.add('ster-store')
+    if (set.has('bypass') || set.has('warehouse-mgmt')) set.add('ster-count')
+    if (set.has('dept-item-apply')) set.add('clinical')
     return set
   } catch {
     return null
@@ -634,14 +639,15 @@ const pathTitles = {
   '/pack-qc': '包装质控',
   '/ster-workbench': '灭菌登记',
   '/ster-review': '监测复核',
+  '/ster-store': '复核入库',
+  '/ster-count': '库存盘点',
   '/ster': '发放申请',
   '/dist-apply': '发放申请',
   '/dist': '入库发放',
   '/adverse': '不良事件处理',
   '/cost': '成本核算管理',
   '/report': '报表统计管理',
-  '/clinical': '科室申领与使用',
-  '/dept/item-apply': '物品申请',
+  '/clinical': '物品申请',
   '/dept/apply-query': '查询申请',
   '/dept/patient': '病人查询',
   '/dept/instrument-track': '器械追踪',

@@ -11,6 +11,7 @@ import com.cssd.infra.entity.CssdRecall;
 import com.cssd.infra.entity.CssdRecallItem;
 import com.cssd.infra.entity.CssdSterLoad;
 import com.cssd.infra.entity.CssdSterLoadItem;
+import com.cssd.infra.entity.CssdWarehouse;
 import com.cssd.infra.mapper.CssdDeviceMapper;
 import com.cssd.infra.mapper.CssdDeviceProgramMapper;
 import com.cssd.infra.mapper.CssdMonitorMapper;
@@ -19,6 +20,7 @@ import com.cssd.infra.mapper.CssdRecallItemMapper;
 import com.cssd.infra.mapper.CssdRecallMapper;
 import com.cssd.infra.mapper.CssdSterLoadItemMapper;
 import com.cssd.infra.mapper.CssdSterLoadMapper;
+import com.cssd.infra.mapper.CssdWarehouseMapper;
 import com.cssd.security.LoginUser;
 import com.cssd.sys.DictConfigController;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,6 +43,7 @@ public class SterMonitorService {
     private final CssdMonitorMapper monitorMapper;
     private final CssdRecallMapper recallMapper;
     private final CssdRecallItemMapper recallItemMapper;
+    private final CssdWarehouseMapper warehouseMapper;
     private final DictConfigController configs;
     private final ObjectMapper objectMapper;
 
@@ -48,7 +51,7 @@ public class SterMonitorService {
                               CssdPackInstanceMapper instanceMapper, CssdDeviceMapper deviceMapper,
                               CssdDeviceProgramMapper programMapper, CssdMonitorMapper monitorMapper,
                               CssdRecallMapper recallMapper, CssdRecallItemMapper recallItemMapper,
-                              DictConfigController configs, ObjectMapper objectMapper) {
+                              CssdWarehouseMapper warehouseMapper, DictConfigController configs, ObjectMapper objectMapper) {
         this.support = support;
         this.loadMapper = loadMapper;
         this.loadItemMapper = loadItemMapper;
@@ -58,6 +61,7 @@ public class SterMonitorService {
         this.monitorMapper = monitorMapper;
         this.recallMapper = recallMapper;
         this.recallItemMapper = recallItemMapper;
+        this.warehouseMapper = warehouseMapper;
         this.configs = configs;
         this.objectMapper = objectMapper;
     }
@@ -396,6 +400,103 @@ public class SterMonitorService {
         load.setReviewStaffId(user.getStaffId());
         load.setReviewStaffNo(user.getStaffNo());
         load.setReviewStaffName(user.getStaffName());
+        if (load.getStoreStatus() == null || load.getStoreStatus().isBlank()) {
+            load.setStoreStatus("pending");
+        }
+        loadMapper.updateById(load);
+        return load;
+    }
+
+    @Transactional
+    public CssdSterLoad storeLoad(String loadId, String warehouseId) {
+        LoginUser user = support.user();
+        CssdSterLoad load = loadMapper.selectById(loadId);
+        if (load == null) {
+            throw new BizException("灭菌锅次不存在");
+        }
+        support.requireOrg(load.getOrgId());
+        if (!"reviewed".equals(load.getReviewStatus()) && load.getReviewedAt() == null) {
+            throw new BizException("须监测复核通过后入库");
+        }
+        if ("stored".equals(load.getStoreStatus()) || load.getStoredAt() != null) {
+            throw new BizException("该锅次已入库");
+        }
+        if (warehouseId == null || warehouseId.isBlank()) {
+            throw new BizException("请选择入库仓库");
+        }
+        CssdWarehouse warehouse = warehouseMapper.selectById(warehouseId);
+        if (warehouse == null) {
+            throw new BizException("仓库不存在");
+        }
+        support.requireOrg(warehouse.getOrgId());
+        OffsetDateTime now = support.now();
+        for (CssdSterLoadItem it : items(loadId)) {
+            CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
+            if (inst == null) {
+                continue;
+            }
+            support.requireOrg(inst.getOrgId());
+            if ("ster_failed".equals(inst.getStatus()) || isTest(inst.getPackCategory())) {
+                continue;
+            }
+            inst.setSterLoadId(load.getId());
+            inst.setSterLoadNo(load.getLoadNo());
+            inst.setDeviceId(load.getDeviceId());
+            inst.setDeviceCode(load.getDeviceCode());
+            inst.setDeviceName(load.getDeviceName());
+            inst.setDeviceNo(load.getDeviceNo());
+            inst.setWarehouseId(warehouse.getId());
+            inst.setWarehouseCode(warehouse.getWarehouseCode());
+            inst.setWarehouseName(warehouse.getWarehouseName());
+            if (Integer.valueOf(0).equals(inst.getNeedStore())) {
+                inst.setStatus("released");
+                inst.setReleasedAt(now);
+                inst.setReleaseStaffId(user.getStaffId());
+                inst.setReleaseStaffNo(user.getStaffNo());
+                inst.setReleaseStaffName(user.getStaffName());
+            } else {
+                inst.setStatus("stored");
+                inst.setStoredAt(now);
+                inst.setStoreStaffId(user.getStaffId());
+                inst.setStoreStaffNo(user.getStaffNo());
+                inst.setStoreStaffName(user.getStaffName());
+            }
+            instanceMapper.updateById(inst);
+        }
+        load.setStoreStatus("stored");
+        load.setStoredAt(now);
+        load.setStoreStaffId(user.getStaffId());
+        load.setStoreStaffNo(user.getStaffNo());
+        load.setStoreStaffName(user.getStaffName());
+        load.setWarehouseId(warehouse.getId());
+        load.setWarehouseCode(warehouse.getWarehouseCode());
+        load.setWarehouseName(warehouse.getWarehouseName());
+        if (load.getCountStatus() == null || load.getCountStatus().isBlank()) {
+            load.setCountStatus("pending");
+        }
+        loadMapper.updateById(load);
+        return load;
+    }
+
+    @Transactional
+    public CssdSterLoad countLoad(String loadId) {
+        LoginUser user = support.user();
+        CssdSterLoad load = loadMapper.selectById(loadId);
+        if (load == null) {
+            throw new BizException("灭菌锅次不存在");
+        }
+        support.requireOrg(load.getOrgId());
+        if (!"stored".equals(load.getStoreStatus()) && load.getStoredAt() == null) {
+            throw new BizException("须复核入库后盘点");
+        }
+        if ("counted".equals(load.getCountStatus()) || load.getCountedAt() != null) {
+            throw new BizException("该锅次已盘点");
+        }
+        load.setCountStatus("counted");
+        load.setCountedAt(support.now());
+        load.setCountStaffId(user.getStaffId());
+        load.setCountStaffNo(user.getStaffNo());
+        load.setCountStaffName(user.getStaffName());
         loadMapper.updateById(load);
         return load;
     }
@@ -448,7 +549,26 @@ public class SterMonitorService {
         if (inst == null) {
             throw new BizException("包不存在");
         }
-        support.requireStatus(inst, "released");
+        if ("ster_done".equals(inst.getStatus())) {
+            CssdSterLoad load = inst.getSterLoadId() == null ? null : loadMapper.selectById(inst.getSterLoadId());
+            boolean reviewed = load != null && ("reviewed".equals(load.getReviewStatus()) || load.getReviewedAt() != null);
+            if (!reviewed) {
+                List<CssdSterLoadItem> loadItems = loadItemMapper.selectList(new LambdaQueryWrapper<CssdSterLoadItem>()
+                        .eq(CssdSterLoadItem::getInstanceId, inst.getId()));
+                for (CssdSterLoadItem item : loadItems) {
+                    CssdSterLoad hit = loadMapper.selectById(item.getLoadId());
+                    if (hit != null && ("reviewed".equals(hit.getReviewStatus()) || hit.getReviewedAt() != null)) {
+                        reviewed = true;
+                        break;
+                    }
+                }
+            }
+            if (!reviewed) {
+                throw new BizException("须监测复核通过后入库");
+            }
+        } else {
+            support.requireStatus(inst, "released");
+        }
         if (!Integer.valueOf(1).equals(inst.getNeedStore())) {
             throw new BizException("该包不需入库");
         }
@@ -470,7 +590,8 @@ public class SterMonitorService {
         }
         support.requireOrg(inst.getOrgId());
         String status = inst.getStatus() == null ? "" : inst.getStatus();
-        if (!"stored".equals(status) && !"released".equals(status)) {
+        boolean inStock = "stored".equals(status) || "released".equals(status);
+        if (!inStock) {
             throw new BizException("仅在库包可隔离");
         }
         if (isolate) {

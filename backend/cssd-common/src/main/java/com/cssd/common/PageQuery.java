@@ -19,6 +19,8 @@ public class PageQuery {
     private String orgId;
     private String templateId;
     private String deviceId;
+    /** 库存：仓库 id */
+    private String warehouseId;
     private String from;
     private String to;
     /** 器械：产品名称（模糊） */
