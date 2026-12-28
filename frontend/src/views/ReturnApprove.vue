@@ -93,6 +93,50 @@
                 <el-input :model-value="form.remark" disabled class="add-field-remark" />
               </el-form-item>
             </el-form>
+            <el-form :inline="true" class="add-form-grid add-form-grid--row add-verify-row" @submit.prevent>
+              <el-form-item label="核验">
+                <el-select v-model="form.verifyDest" class="add-field add-field--dept" :disabled="form.status !== 'pending'">
+                  <el-option label="无菌库房" value="sterile" />
+                  <el-option label="清洗回收" value="wash" />
+                  <el-option label="报废台账" value="scrap" />
+                  <el-option label="隔离区" value="isolate" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="接收时间">
+                <el-date-picker
+                  v-model="form.receivedAt"
+                  type="datetime"
+                  placeholder="接收时间"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  class="add-field add-field--time"
+                  :disabled="form.status !== 'pending'"
+                />
+              </el-form-item>
+              <el-form-item label="核验人">
+                <el-input v-model="form.verifyStaffName" clearable placeholder="核验人" class="add-field add-field--staff" :disabled="form.status !== 'pending'" />
+              </el-form-item>
+              <el-form-item label="核验时间">
+                <el-date-picker
+                  v-model="form.verifiedAt"
+                  type="datetime"
+                  placeholder="核验时间"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  class="add-field add-field--time"
+                  :disabled="form.status !== 'pending'"
+                />
+              </el-form-item>
+              <el-form-item label="核验结论">
+                <el-select v-model="form.verifyResult" class="add-field add-field--result" :disabled="form.status !== 'pending'">
+                  <el-option label="合格可回库" value="pass" />
+                  <el-option label="需重新处理" value="reprocess" />
+                  <el-option label="报废" value="scrap" />
+                  <el-option label="隔离待评估" value="isolate_eval" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="备注">
+                <el-input v-model="form.verifyRemark" clearable placeholder="备注" class="add-field-remark" :disabled="form.status !== 'pending'" />
+              </el-form-item>
+            </el-form>
           </div>
           <div ref="billSplitRef" class="pack-cfg-body bill-detail-body bill-split-body">
             <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill" :style="billLeftPaneStyle">
@@ -267,11 +311,44 @@ function mapBillStatus(raw) {
   if (s === 'voided' || s === 'cancelled') return 'voided'
   return s || 'pending'
 }
+function mapVerifyDest(raw) {
+  const s = String(raw || '').trim()
+  if (s === 'wash' || s === '清洗回收') return 'wash'
+  if (s === 'scrap' || s === '报废台账') return 'scrap'
+  if (s === 'isolate' || s === '隔离区') return 'isolate'
+  return 'sterile'
+}
+function mapVerifyResult(raw) {
+  const s = String(raw || '').trim()
+  if (s === 'reprocess' || s === '需重新处理') return 'reprocess'
+  if (s === 'scrap' || s === '报废') return 'scrap'
+  if (s === 'isolate_eval' || s === '隔离待评估') return 'isolate_eval'
+  return 'pass'
+}
+function currentStaff() {
+  try {
+    return JSON.parse(localStorage.getItem('cssd_staff') || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+function nowText() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+function formatDateTime(v) {
+  const s = String(v || '').trim()
+  if (!s) return ''
+  return s.replace('T', ' ').slice(0, 19)
+}
 function formatPackCategory(v) {
   const s = String(v || '').trim()
   return packCategoryMap[s] || s || ''
 }
 function emptyForm() {
+  const staff = currentStaff()
+  const now = nowText()
   return {
     billNo: '',
     status: 'pending',
@@ -280,6 +357,12 @@ function emptyForm() {
     warehouseId: '',
     warehouseName: '',
     returnReason: '',
+    verifyDest: 'sterile',
+    receivedAt: now,
+    verifyStaffName: staff.staffName || '',
+    verifiedAt: now,
+    verifyResult: 'pass',
+    verifyRemark: '',
     remark: '',
     applicantName: ''
   }
@@ -401,6 +484,12 @@ async function viewRow(row) {
     warehouseId: row.warehouseId || '',
     warehouseName: row.warehouseName || '',
     returnReason: row.returnReason || '',
+    verifyDest: mapVerifyDest(row.verifyDest),
+    receivedAt: formatDateTime(row.receivedAt) || (row.status === 'pending' ? nowText() : ''),
+    verifyStaffName: row.verifyStaffName || (row.status === 'pending' ? (currentStaff().staffName || '') : ''),
+    verifiedAt: formatDateTime(row.verifiedAt) || (row.status === 'pending' ? nowText() : ''),
+    verifyResult: mapVerifyResult(row.verifyResult),
+    verifyRemark: row.verifyRemark || '',
     remark: row.remark || '',
     applicantName: row.applicantName || row.createdByName || ''
   })
@@ -419,14 +508,24 @@ async function viewRow(row) {
   }
 }
 
-async function doApprove(ids, bills) {
+async function doApprove(ids, bills, payload) {
   const pending = (bills || []).filter((r) => r.status === 'pending')
   if (!pending.length) {
     ElMessage.warning('请选择待退库的退库申请')
     return false
   }
+  const staff = currentStaff()
+  const now = nowText()
+  const body = {
+    verifyDest: mapVerifyDest(payload?.verifyDest),
+    receivedAt: payload?.receivedAt || now,
+    verifyStaffName: payload?.verifyStaffName || staff.staffName || '',
+    verifiedAt: payload?.verifiedAt || now,
+    verifyResult: mapVerifyResult(payload?.verifyResult),
+    verifyRemark: payload?.verifyRemark || ''
+  }
   try {
-    await ElMessageBox.confirm(`确认审批选中的 ${pending.length} 张退库申请？审批后包将退回仓库库存。`, '审批退库', { type: 'warning' })
+    await ElMessageBox.confirm(`确认审批选中的 ${pending.length} 张退库申请？`, '审批退库', { type: 'warning' })
   } catch {
     return false
   }
@@ -434,7 +533,7 @@ async function doApprove(ids, bills) {
   let ok = 0
   for (const row of pending) {
     try {
-      await http.post('/return-approve/' + row.id + '/approve', {}, { silent: true })
+      await http.post('/return-approve/' + row.id + '/approve', body, { silent: true })
       ok += 1
     } catch (e) {
       ElMessage.error(e?.message || `审批失败：${row.billNo || ''}`)
@@ -447,13 +546,25 @@ async function doApprove(ids, bills) {
 }
 
 async function approveSelected() {
-  await doApprove(null, selected.value)
+  await doApprove(null, selected.value, { verifyDest: 'sterile', verifyResult: 'pass' })
 }
 async function approveRow(row) {
-  await doApprove(null, [row])
+  await doApprove(null, [row], { verifyDest: row.verifyDest || 'sterile', verifyResult: row.verifyResult || 'pass' })
 }
 async function approveCurrent() {
-  const ok = await doApprove(null, [{ id: viewingId.value, billNo: form.billNo, status: form.status }])
+  if (!String(form.verifyStaffName || '').trim()) {
+    ElMessage.warning('请填写核验人')
+    return
+  }
+  if (!form.receivedAt) {
+    ElMessage.warning('请填写接收时间')
+    return
+  }
+  if (!form.verifiedAt) {
+    ElMessage.warning('请填写核验时间')
+    return
+  }
+  const ok = await doApprove(null, [{ id: viewingId.value, billNo: form.billNo, status: form.status }], form)
   if (ok) addVisible.value = false
 }
 
@@ -486,6 +597,12 @@ async function loadList() {
         submittedByName: r.applicantName || r.createdByName || '',
         submittedAt: String(r.submittedAt || '').slice(0, 10),
         returnReason: r.returnReason || '',
+        verifyDest: mapVerifyDest(r.verifyDest),
+        receivedAt: formatDateTime(r.receivedAt),
+        verifyStaffName: r.verifyStaffName || '',
+        verifiedAt: formatDateTime(r.verifiedAt),
+        verifyResult: r.verifyResult || '',
+        verifyRemark: r.verifyRemark || '',
         remark: r.remark || '',
         applicantName: r.applicantName || ''
       })
@@ -786,6 +903,9 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
 }
+.add-verify-row {
+  margin-top: 2px;
+}
 .add-form-grid--row :deep(.el-form-item) {
   margin: 2px 8px 2px 0;
 }
@@ -799,6 +919,9 @@ onUnmounted(() => {
 .add-field--dept { width: 160px; }
 .add-field--staff { width: 120px; }
 .add-field--qty { width: 72px; }
+.add-field--time,
+.add-verify-row :deep(.add-field--time.el-date-editor) { width: 186px; }
+.add-field--result { width: 140px; }
 .add-field-remark { width: 180px; }
 .bill-status-tag {
   min-width: 64px;

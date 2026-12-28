@@ -627,8 +627,13 @@ public class SterMonitorService {
         recall.setOrgId(recallOrgId);
         recall.setOrgCode(support.orgCodeOf(recallOrgId));
         recall.setRecallNo(support.billNo("ZH"));
-        recall.setRecallStatus("submitted");
+        recall.setRecallName("生物监测不合格召回");
+        recall.setRecallStatus("processing");
         recall.setRecallReason("bio_fail");
+        recall.setRecallType("bio_fail");
+        recall.setRiskLevel("high");
+        recall.setBatchNo(load.getLoadNo());
+        recall.setDutyDeptName("供应中心");
         recall.setDeviceId(load.getDeviceId());
         recall.setDeviceCode(load.getDeviceCode());
         recall.setDeviceName(load.getDeviceName());
@@ -641,6 +646,7 @@ public class SterMonitorService {
         recall.setOperatorNo(user.getStaffNo());
         recall.setOperatorName(user.getStaffName());
         recall.setRecalledAt(support.now());
+        recall.setPackQty(0);
         recallMapper.insert(recall);
         List<CssdPackInstance> scope = instanceMapper.selectList(new LambdaQueryWrapper<CssdPackInstance>()
                 .eq(CssdPackInstance::getDeviceId, load.getDeviceId())
@@ -677,6 +683,8 @@ public class SterMonitorService {
             inst.setStatus("recalled");
             instanceMapper.updateById(inst);
         }
+        recall.setPackQty(Math.max(0, line - 1));
+        recallMapper.updateById(recall);
         return recall;
     }
 

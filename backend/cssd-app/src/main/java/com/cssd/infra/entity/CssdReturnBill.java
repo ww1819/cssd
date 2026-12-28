@@ -26,6 +26,14 @@ public class CssdReturnBill extends BaseEntity {
     private String applicantNo;
     private String applicantName;
     private String returnReason;
+    private String verifyDest;
+    private OffsetDateTime receivedAt;
+    private String verifyStaffId;
+    private String verifyStaffNo;
+    private String verifyStaffName;
+    private OffsetDateTime verifiedAt;
+    private String verifyResult;
+    private String verifyRemark;
     private OffsetDateTime submittedAt;
     private String remark;
 }

@@ -33,8 +33,8 @@ public class ReturnApplyController {
     }
 
     @PostMapping("/return-approve/{id}/approve")
-    public ApiResult<?> approve(@PathVariable String id) {
-        return ApiResult.ok(returnApplyService.approve(id));
+    public ApiResult<?> approve(@PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
+        return ApiResult.ok(returnApplyService.approve(id, body));
     }
 
     @GetMapping("/return-apply/stock")

@@ -102,7 +102,9 @@ async function go() {
       else if (menuAuth.includes('dept-mgmt') || menuAuth.includes('clinical') || menuAuth.includes('dept-item-apply')) home = '/clinical'
       else if (menuAuth.includes('trace')) home = '/trace'
       else if (menuAuth.includes('alerts')) home = '/alerts'
-      else if (menuAuth.includes('adverse')) home = '/adverse'
+      else if (menuAuth.includes('adverse') || menuAuth.includes('adverse-register')) home = '/adverse/register'
+      else if (menuAuth.includes('adverse-approve')) home = '/adverse/approve'
+      else if (menuAuth.includes('adverse-ledger')) home = '/adverse/ledger'
       else if (menuAuth.includes('cost')) home = '/cost'
       else if (menuAuth.includes('report')) home = '/report'
     }

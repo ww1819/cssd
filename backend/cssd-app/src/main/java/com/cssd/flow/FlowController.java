@@ -443,6 +443,11 @@ public class FlowController {
         return ApiResult.ok(stockCountService.list(q));
     }
 
+    @GetMapping("/stock-count/query")
+    public ApiResult<?> stockCountQuery() {
+        return ApiResult.ok(stockCountService.queryDept());
+    }
+
     @GetMapping("/stock-count/{id}")
     public ApiResult<?> stockCountDetail(@PathVariable String id) {
         return ApiResult.ok(stockCountService.detail(id));
@@ -690,30 +695,6 @@ public class FlowController {
     @GetMapping("/alerts")
     public ApiResult<?> alerts() {
         return ApiResult.ok(traceQueryService.alerts());
-    }
-
-    @GetMapping("/recall")
-    public ApiResult<?> recalls(PageQuery q) {
-        QueryWrapper<CssdRecall> w = new QueryWrapper<CssdRecall>().orderByDesc("created_at");
-        orgScope.applyListFilter(w);
-        return ApiResult.ok(recallMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
-    }
-
-    @GetMapping("/recall/{id}/items")
-    public ApiResult<?> recallItems(@PathVariable String id) {
-        CssdRecall recall = recallMapper.selectById(id);
-        if (recall == null) {
-            throw new com.cssd.common.BizException(404, "召回单不存在");
-        }
-        orgScope.requireAccess(recall.getOrgId());
-        return ApiResult.ok(recallItemMapper.selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.cssd.infra.entity.CssdRecallItem>()
-                        .eq("recall_id", id)));
-    }
-
-    @PostMapping("/recall/return")
-    public ApiResult<?> recallReturn(@RequestBody Map<String, String> body) {
-        return ApiResult.ok(sterMonitorService.confirmReturn(body.get("barcode")));
     }
 
     @GetMapping("/his/patients")

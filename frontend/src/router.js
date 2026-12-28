@@ -17,6 +17,13 @@ import DeptReceive from './views/DeptReceive.vue'
 import DeptUseTrace from './views/DeptUseTrace.vue'
 import DeptUseReg from './views/DeptUseReg.vue'
 import Clinical from './views/Clinical.vue'
+import DeptApplyQuery from './views/DeptApplyQuery.vue'
+import DeptCountQuery from './views/DeptCountQuery.vue'
+import DeptStockFlowReport from './views/DeptStockFlowReport.vue'
+import DeptMonthBalanceReport from './views/DeptMonthBalanceReport.vue'
+import DeptUseQtyReport from './views/DeptUseQtyReport.vue'
+import DeptImplantReg from './views/DeptImplantReg.vue'
+import AdverseEvent from './views/AdverseEvent.vue'
 import Trace from './views/Trace.vue'
 import Master from './views/Master.vue'
 import Alerts from './views/Alerts.vue'
@@ -34,7 +41,7 @@ const router = createRouter({
         { path: '', redirect: '/station' },
         { path: 'station', component: StationHome },
         { path: 'recycle', component: Recycle },
-        { path: 'wash', component: Wash },
+        { path: 'wash', component: Wash, beforeEnter: (to) => (to.query.tab === 'machine-end' ? { path: '/wash', query: { ...to.query, tab: 'register' } } : true) },
         { path: 'pack', component: Pack },
         { path: 'pack-qc', component: Pack, meta: { packQc: true, title: '包装质控' } },
         { path: 'ster-workbench', component: SterRegister, meta: { title: '灭菌登记' } },
@@ -45,22 +52,28 @@ const router = createRouter({
         { path: 'dist-apply', component: DistApply, meta: { title: '发放登记' } },
         { path: 'dept-replenish', component: DeptReplenish, meta: { title: '科室补货申请' } },
         { path: 'dist', component: Dist },
-        { path: 'adverse', component: Placeholder, meta: { title: '不良事件处理' } },
+        { path: 'adverse', redirect: '/adverse/register' },
+        { path: 'adverse/register', component: AdverseEvent, meta: { title: '不良事件登记', adverseMode: 'register' } },
+        { path: 'adverse/approve', component: AdverseEvent, meta: { title: '质控审批', adverseMode: 'approve' } },
+        { path: 'adverse/ledger', component: AdverseEvent, meta: { title: '不良事件台账', adverseMode: 'ledger' } },
         { path: 'cost', component: Placeholder, meta: { title: '成本核算管理' } },
         { path: 'report', component: Placeholder, meta: { title: '报表统计管理' } },
         { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
         { path: 'dept/item-apply', redirect: '/clinical' },
-        { path: 'dept/apply-query', component: Placeholder, meta: { title: '查询申请' } },
+        { path: 'dept/apply-query', component: DeptApplyQuery, meta: { title: '领用查询' } },
         { path: 'dept/patient', redirect: '/clinical' },
         { path: 'dept/instrument-track', redirect: '/clinical' },
         { path: 'dept/receive', component: DeptReceive, meta: { title: '签收确认' } },
         { path: 'dept/stock', component: DeptStock, meta: { title: '科室二级库库存查询' } },
         { path: 'dept/return', component: DeptReturn, meta: { title: '退库申请' } },
         { path: 'dept/count', component: SterRegister, meta: { sterCount: true, deptCount: true, title: '科室盘点' } },
+        { path: 'dept/count-query', component: DeptCountQuery, meta: { title: '盘点查询' } },
         { path: 'dept/use-sign', component: DeptUseReg, meta: { title: '使用登记' } },
         { path: 'dept/use-trace', component: DeptUseTrace, meta: { title: '使用追溯' } },
-        { path: 'dept/use-stat-report', component: Placeholder, meta: { title: '科室使用统计报表' } },
-        { path: 'dept/recv-report', component: Placeholder, meta: { title: '科室领用报表' } },
+        { path: 'dept/use-stat-report', component: DeptStockFlowReport, meta: { title: '进销存报表' } },
+        { path: 'dept/recv-report', component: DeptMonthBalanceReport, meta: { title: '月结存报表' } },
+        { path: 'dept/use-qty-report', component: DeptUseQtyReport, meta: { title: '使用统计' } },
+        { path: 'dept/implant-reg', component: DeptImplantReg, meta: { title: '植入物登记' } },
         { path: 'trace', component: Trace },
         { path: 'md', component: Master },
         { path: 'alerts', component: Alerts },
@@ -82,7 +95,9 @@ function coldStartHome() {
       if (list.includes('trace')) return '/trace'
       if (list.includes('alerts')) return '/alerts'
       if (list.includes('clinical') || list.includes('dept-item-apply') || list.includes('dept-mgmt')) return '/clinical'
-      if (list.includes('adverse')) return '/adverse'
+      if (list.includes('adverse') || list.includes('adverse-register')) return '/adverse/register'
+      if (list.includes('adverse-approve')) return '/adverse/approve'
+      if (list.includes('adverse-ledger')) return '/adverse/ledger'
       if (list.includes('cost')) return '/cost'
       if (list.includes('report')) return '/report'
       return '/md'

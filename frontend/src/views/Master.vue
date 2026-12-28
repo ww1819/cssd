@@ -3295,8 +3295,7 @@ const authMenuTreeFull = [
         label: '清洗管理',
         children: [
           { id: 'wash-register', label: '清洗登记' },
-          { id: 'wash-manage', label: '清洗检查' },
-          { id: 'wash-machine-end', label: '清洗机运行结束' }
+          { id: 'wash-manage', label: '清洗检查' }
         ]
       },
       { id: 'pack', label: '包装登记' },
@@ -3338,7 +3337,7 @@ const authMenuTreeFull = [
         label: '科室领用',
         children: [
           { id: 'clinical', label: '物品申请' },
-          { id: 'dept-apply-query', label: '查询申请' }
+          { id: 'dept-apply-query', label: '领用查询' }
         ]
       },
       {
@@ -3347,8 +3346,15 @@ const authMenuTreeFull = [
         children: [
           { id: 'dept-receive', label: '签收确认' },
           { id: 'dept-stock', label: '库存查询' },
-          { id: 'dept-return', label: '退库申请' },
-          { id: 'dept-count', label: '科室盘点' }
+          { id: 'dept-return', label: '退库申请' }
+        ]
+      },
+      {
+        id: 'dept-count-mgmt',
+        label: '盘点管理',
+        children: [
+          { id: 'dept-count', label: '科室盘点' },
+          { id: 'dept-count-query', label: '盘点查询' }
         ]
       },
       {
@@ -3363,8 +3369,10 @@ const authMenuTreeFull = [
         id: 'dept-use-report',
         label: '科室使用报表',
         children: [
-          { id: 'dept-use-stat-report', label: '科室使用统计报表' },
-          { id: 'dept-recv-report', label: '科室领用报表' }
+          { id: 'dept-use-stat-report', label: '进销存报表' },
+          { id: 'dept-recv-report', label: '月结存报表' },
+          { id: 'dept-use-qty-report', label: '使用统计' },
+          { id: 'dept-implant-reg', label: '植入物登记' }
         ]
       }
     ]
@@ -3376,7 +3384,15 @@ const authMenuTreeFull = [
       { id: 'md-devices', label: '设备台账' }
     ]
   },
-  { id: 'adverse', label: '不良事件处理' },
+  {
+    id: 'adverse',
+    label: '不良事件处理',
+    children: [
+      { id: 'adverse-register', label: '不良事件登记' },
+      { id: 'adverse-approve', label: '质控审批' },
+      { id: 'adverse-ledger', label: '不良事件台账' }
+    ]
+  },
   { id: 'cost', label: '成本核算管理' },
   { id: 'report', label: '报表统计管理' },
   { id: 'trace', label: '追溯查询' },
@@ -3424,6 +3440,11 @@ function filterAuthMenuTree(nodes, allowedKeys) {
   if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('return-approve')
   if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('ster-count')
   if (allowed.has('ster')) allowed.add('dept-replenish')
+  if (allowed.has('adverse')) {
+    allowed.add('adverse-register')
+    allowed.add('adverse-approve')
+    allowed.add('adverse-ledger')
+  }
   if (allowed.has('ster') || allowed.has('dept-replenish')) allowed.add('ster-dist')
   const hasDeptMenu = allowed.has('dept-mgmt') || allowed.has('dept-recv') || allowed.has('clinical')
     || allowed.has('dept-apply-query')
@@ -3435,13 +3456,17 @@ function filterAuthMenuTree(nodes, allowedKeys) {
     allowed.add('dept-receive')
     allowed.add('dept-stock')
     allowed.add('dept-return')
+    allowed.add('dept-count-mgmt')
     allowed.add('dept-count')
+    allowed.add('dept-count-query')
     allowed.add('dept-use')
     allowed.add('dept-use-sign')
     allowed.add('dept-use-trace')
     allowed.add('dept-use-report')
     allowed.add('dept-use-stat-report')
     allowed.add('dept-recv-report')
+    allowed.add('dept-use-qty-report')
+    allowed.add('dept-implant-reg')
   }
   const walk = (list) => {
     const out = []

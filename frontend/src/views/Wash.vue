@@ -814,12 +814,16 @@ const route = useRoute()
 function isWashRoute() {
   return route.path === '/wash' || route.path.endsWith('/wash')
 }
-const active = ref(isWashRoute() ? (route.query.tab || 'register') : 'register')
+function washTab(tab) {
+  const next = tab || 'register'
+  return next === 'machine-end' ? 'register' : next
+}
+const active = ref(isWashRoute() ? washTab(route.query.tab) : 'register')
 watch(
   () => [route.path, route.query.tab],
   () => {
     if (!isWashRoute()) return
-    const next = route.query.tab || 'register'
+    const next = washTab(route.query.tab)
     if (active.value !== next) active.value = next
   }
 )

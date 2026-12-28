@@ -6,12 +6,16 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cssd.common.PageQuery;
 import com.cssd.infra.entity.CssdDept;
+import com.cssd.infra.entity.CssdInstrument;
 import com.cssd.infra.entity.CssdPackInstance;
+import com.cssd.infra.entity.CssdPackTemplateItem;
 import com.cssd.infra.entity.CssdStaff;
 import com.cssd.infra.entity.CssdStockCountBill;
 import com.cssd.infra.entity.CssdStockCountItem;
 import com.cssd.infra.entity.CssdWarehouse;
+import com.cssd.infra.mapper.CssdInstrumentMapper;
 import com.cssd.infra.mapper.CssdPackInstanceMapper;
+import com.cssd.infra.mapper.CssdPackTemplateItemMapper;
 import com.cssd.infra.mapper.CssdStaffMapper;
 import com.cssd.infra.mapper.CssdStockCountBillMapper;
 import com.cssd.infra.mapper.CssdStockCountItemMapper;
@@ -21,6 +25,11 @@ import com.cssd.security.LoginUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,17 +41,23 @@ public class StockCountService {
     private final CssdPackInstanceMapper instanceMapper;
     private final CssdStaffMapper staffMapper;
     private final CssdWarehouseMapper warehouseMapper;
+    private final CssdPackTemplateItemMapper templateItemMapper;
+    private final CssdInstrumentMapper instrumentMapper;
     private final OrgScope orgScope;
 
     public StockCountService(FlowSupport support, CssdStockCountBillMapper billMapper,
                              CssdStockCountItemMapper itemMapper, CssdPackInstanceMapper instanceMapper,
-                             CssdStaffMapper staffMapper, CssdWarehouseMapper warehouseMapper, OrgScope orgScope) {
+                             CssdStaffMapper staffMapper, CssdWarehouseMapper warehouseMapper,
+                             CssdPackTemplateItemMapper templateItemMapper, CssdInstrumentMapper instrumentMapper,
+                             OrgScope orgScope) {
         this.support = support;
         this.billMapper = billMapper;
         this.itemMapper = itemMapper;
         this.instanceMapper = instanceMapper;
         this.staffMapper = staffMapper;
         this.warehouseMapper = warehouseMapper;
+        this.templateItemMapper = templateItemMapper;
+        this.instrumentMapper = instrumentMapper;
         this.orgScope = orgScope;
     }
 
@@ -86,6 +101,125 @@ public class StockCountService {
             bill.setPendingQty(Math.max(0, total - counted));
             bill.setProfitLossQty(profitLoss);
         }
+    }
+
+    public List<Map<String, Object>> queryDept() {
+        QueryWrapper<CssdStockCountBill> w = new QueryWrapper<CssdStockCountBill>()
+                .eq("count_kind", "dept")
+                .orderByDesc("created_at");
+        orgScope.applyListFilter(w);
+        List<CssdStockCountBill> bills = billMapper.selectList(w);
+        Map<String, BigDecimal> prices = new HashMap<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        String scope = orgScope.currentOrgId();
+        for (CssdStockCountBill bill : bills) {
+            LambdaQueryWrapper<CssdStockCountItem> iw = new LambdaQueryWrapper<CssdStockCountItem>()
+                    .eq(CssdStockCountItem::getBillId, bill.getId())
+                    .orderByAsc(CssdStockCountItem::getLineNo);
+            if (scope != null) {
+                iw.eq(CssdStockCountItem::getOrgId, scope);
+            }
+            List<CssdStockCountItem> items = itemMapper.selectList(iw);
+            for (CssdStockCountItem item : items) {
+                rows.add(queryRow(bill, item, prices, scope));
+            }
+        }
+        return rows;
+    }
+
+    private Map<String, Object> queryRow(CssdStockCountBill bill, CssdStockCountItem item,
+                                         Map<String, BigDecimal> prices, String scope) {
+        CssdPackInstance inst = item.getInstanceId() == null || item.getInstanceId().isBlank()
+                ? null : instanceMapper.selectById(item.getInstanceId());
+        if (inst != null && scope != null && (inst.getOrgId() == null || !scope.equals(inst.getOrgId()))) {
+            inst = null;
+        }
+        int bookQty = item.getQty() == null ? 1 : item.getQty();
+        int countQty = item.getCountQty() == null ? 0 : item.getCountQty();
+        boolean counted = countQty > 0 || (item.getCountedFlag() != null && item.getCountedFlag() == 1);
+        Integer actualQty = counted ? countQty : null;
+        Integer diffQty = counted ? countQty - bookQty : null;
+        BigDecimal unitPrice = prices.computeIfAbsent(nvl(item.getTemplateId()), this::templatePrice);
+        BigDecimal diffAmount = diffQty == null ? null
+                : unitPrice.multiply(BigDecimal.valueOf(diffQty)).setScale(2, RoundingMode.HALF_UP);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", item.getId());
+        row.put("billId", bill.getId());
+        row.put("billNo", nvl(bill.getBillNo()));
+        row.put("deptId", nvl(bill.getDeptId()));
+        row.put("deptName", nvl(bill.getDeptName()));
+        row.put("billStatus", nvl(bill.getBillStatus()));
+        row.put("countDate", bill.getCreatedAt() == null ? "" : bill.getCreatedAt().toLocalDate().toString());
+        row.put("locName", first(inst == null ? null : inst.getLocDeptName(),
+                first(inst == null ? null : inst.getWarehouseName(), first(item.getDeptName(), bill.getDeptName()))));
+        row.put("templateId", nvl(item.getTemplateId()));
+        row.put("templateCode", first(item.getTemplateCode(), inst == null ? null : inst.getTemplateCode()));
+        row.put("templateName", first(item.getTemplateName(), inst == null ? null : inst.getTemplateName()));
+        row.put("barcode", first(item.getBarcode(), inst == null ? null : inst.getBarcode()));
+        row.put("sterBatch", inst == null ? "" : first(inst.getSterLoadNo(), inst.getDeviceNo()));
+        row.put("expireDate", inst != null && inst.getExpireDate() != null ? inst.getExpireDate().toString() : "");
+        row.put("bookQty", bookQty);
+        row.put("actualQty", actualQty);
+        row.put("diffQty", diffQty);
+        row.put("diffAmount", diffAmount);
+        row.put("diffReason", diffReason(counted, diffQty));
+        row.put("handleWay", handleWay(bill, counted, diffQty));
+        return row;
+    }
+
+    private String diffReason(boolean counted, Integer diffQty) {
+        if (!counted) {
+            return "未盘点";
+        }
+        if (diffQty == null || diffQty == 0) {
+            return "无差异";
+        }
+        return diffQty < 0 ? "盘亏" : "盘盈";
+    }
+
+    private String handleWay(CssdStockCountBill bill, boolean counted, Integer diffQty) {
+        if (!counted) {
+            return "待盘点";
+        }
+        if (diffQty == null || diffQty == 0) {
+            return "无需处理";
+        }
+        if ("done".equals(bill.getProfitLossStatus())) {
+            return diffQty < 0 ? "库存隔离" : "已处理";
+        }
+        return "待处理";
+    }
+
+    private BigDecimal templatePrice(String templateId) {
+        if (templateId == null || templateId.isBlank()) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        List<CssdPackTemplateItem> items = templateItemMapper.selectList(new LambdaQueryWrapper<CssdPackTemplateItem>()
+                .eq(CssdPackTemplateItem::getTemplateId, templateId));
+        BigDecimal sum = BigDecimal.ZERO;
+        for (CssdPackTemplateItem item : items) {
+            int qty = item.getQty() == null ? 1 : item.getQty();
+            BigDecimal price = BigDecimal.ZERO;
+            if (item.getInstrumentId() != null) {
+                CssdInstrument inst = instrumentMapper.selectById(item.getInstrumentId());
+                if (inst != null && inst.getCostPrice() != null) {
+                    price = inst.getCostPrice();
+                }
+            }
+            sum = sum.add(price.multiply(BigDecimal.valueOf(qty)));
+        }
+        return sum.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private String first(String a, String b) {
+        if (a != null && !a.isBlank()) {
+            return a;
+        }
+        return nvl(b);
+    }
+
+    private String nvl(String v) {
+        return v == null ? "" : v;
     }
 
     public Map<String, Object> detail(String id) {

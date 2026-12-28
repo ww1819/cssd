@@ -369,8 +369,7 @@ const recycleTitles = {
 
 const washTitles = {
   register: '清洗登记',
-  manage: '清洗检查',
-  'machine-end': '清洗机运行结束'
+  manage: '清洗检查'
 }
 
 const tabDefaults = { '/md': 'org', '/recycle': 'regular', '/wash': 'register' }
@@ -383,10 +382,13 @@ const deptPaths = [
   '/dept/stock',
   '/dept/return',
   '/dept/count',
+  '/dept/count-query',
   '/dept/use-sign',
   '/dept/use-trace',
   '/dept/use-stat-report',
-  '/dept/recv-report'
+  '/dept/recv-report',
+  '/dept/use-qty-report',
+  '/dept/implant-reg'
 ]
 
 const allMenus = [
@@ -417,8 +419,7 @@ const allMenus = [
         authId: 'wash',
         items: [
           { label: '清洗登记', path: '/wash', tab: 'register', authId: 'wash-register' },
-          { label: '清洗检查', path: '/wash', tab: 'manage', authId: 'wash-manage' },
-          { label: '清洗机运行结束', path: '/wash', tab: 'machine-end', authId: 'wash-machine-end' }
+          { label: '清洗检查', path: '/wash', tab: 'manage', authId: 'wash-manage' }
         ]
       },
       {
@@ -473,7 +474,7 @@ const allMenus = [
         authId: 'dept-recv',
         items: [
           { label: '物品申请', path: '/clinical', authId: 'clinical' },
-          { label: '查询申请', path: '/dept/apply-query', authId: 'dept-apply-query' }
+          { label: '领用查询', path: '/dept/apply-query', authId: 'dept-apply-query' }
         ]
       },
       {
@@ -483,8 +484,16 @@ const allMenus = [
         items: [
           { label: '签收确认', path: '/dept/receive', authId: 'dept-receive' },
           { label: '库存查询', path: '/dept/stock', authId: 'dept-stock' },
-          { label: '退库申请', path: '/dept/return', authId: 'dept-return' },
-          { label: '科室盘点', path: '/dept/count', authId: 'dept-count' }
+          { label: '退库申请', path: '/dept/return', authId: 'dept-return' }
+        ]
+      },
+      {
+        title: '盘点管理',
+        icon: Collection,
+        authId: 'dept-count-mgmt',
+        items: [
+          { label: '科室盘点', path: '/dept/count', authId: 'dept-count' },
+          { label: '盘点查询', path: '/dept/count-query', authId: 'dept-count-query' }
         ]
       },
       {
@@ -501,8 +510,10 @@ const allMenus = [
         icon: DataAnalysis,
         authId: 'dept-use-report',
         items: [
-          { label: '科室使用统计报表', path: '/dept/use-stat-report', authId: 'dept-use-stat-report' },
-          { label: '科室领用报表', path: '/dept/recv-report', authId: 'dept-recv-report' }
+          { label: '进销存报表', path: '/dept/use-stat-report', authId: 'dept-use-stat-report' },
+          { label: '月结存报表', path: '/dept/recv-report', authId: 'dept-recv-report' },
+          { label: '使用统计', path: '/dept/use-qty-report', authId: 'dept-use-qty-report' },
+          { label: '植入物登记', path: '/dept/implant-reg', authId: 'dept-implant-reg' }
         ]
       }
     ]
@@ -523,7 +534,24 @@ const allMenus = [
       }
     ]
   },
-  { path: '/adverse', label: '不良事件处理', icon: Warning, authId: 'adverse' },
+  {
+    path: '/adverse',
+    label: '不良事件处理',
+    icon: Warning,
+    authId: 'adverse',
+    groups: [
+      {
+        title: '不良事件处理',
+        icon: Warning,
+        authId: 'adverse',
+        items: [
+          { label: '不良事件登记', path: '/adverse/register', authId: 'adverse-register' },
+          { label: '质控审批', path: '/adverse/approve', authId: 'adverse-approve' },
+          { label: '不良事件台账', path: '/adverse/ledger', authId: 'adverse-ledger' }
+        ]
+      }
+    ]
+  },
   { path: '/cost', label: '成本核算管理', icon: Coin, authId: 'cost' },
   { path: '/report', label: '报表统计管理', icon: DataAnalysis, authId: 'report' },
   { path: '/trace', label: '追溯查询', icon: Search, authId: 'trace' },
@@ -596,6 +624,11 @@ function readMenuAuthSet() {
     if (set.has('bypass') || set.has('warehouse-mgmt')) set.add('ster-count')
     if (set.has('dept-item-apply')) set.add('clinical')
     if (set.has('ster')) set.add('dept-replenish')
+    if (set.has('adverse')) {
+      set.add('adverse-register')
+      set.add('adverse-approve')
+      set.add('adverse-ledger')
+    }
     const hasDeptMenu = set.has('dept-mgmt') || set.has('dept-recv') || set.has('clinical')
       || set.has('dept-apply-query')
       || set.has('dept-item-apply')
@@ -606,13 +639,17 @@ function readMenuAuthSet() {
       set.add('dept-receive')
       set.add('dept-stock')
       set.add('dept-return')
+      set.add('dept-count-mgmt')
       set.add('dept-count')
+      set.add('dept-count-query')
       set.add('dept-use')
       set.add('dept-use-sign')
       set.add('dept-use-trace')
       set.add('dept-use-report')
       set.add('dept-use-stat-report')
       set.add('dept-recv-report')
+      set.add('dept-use-qty-report')
+      set.add('dept-implant-reg')
     }
     return set
   } catch {
@@ -704,18 +741,24 @@ const pathTitles = {
   '/dept-replenish': '科室补货申请',
   '/dist': '入库发放',
   '/adverse': '不良事件处理',
+  '/adverse/register': '不良事件登记',
+  '/adverse/approve': '质控审批',
+  '/adverse/ledger': '不良事件台账',
   '/cost': '成本核算管理',
   '/report': '报表统计管理',
   '/clinical': '物品申请',
-  '/dept/apply-query': '查询申请',
+  '/dept/apply-query': '领用查询',
   '/dept/receive': '签收确认',
   '/dept/stock': '科室二级库库存查询',
   '/dept/return': '退库申请',
   '/dept/count': '科室盘点',
+  '/dept/count-query': '盘点查询',
   '/dept/use-sign': '使用登记',
   '/dept/use-trace': '使用追溯',
-  '/dept/use-stat-report': '科室使用统计报表',
-  '/dept/recv-report': '科室领用报表',
+  '/dept/use-stat-report': '进销存报表',
+  '/dept/recv-report': '月结存报表',
+  '/dept/use-qty-report': '使用统计',
+  '/dept/implant-reg': '植入物登记',
   '/bypass': '库存查询',
   '/return-approve': '退库审批',
   '/trace': '追溯查询',

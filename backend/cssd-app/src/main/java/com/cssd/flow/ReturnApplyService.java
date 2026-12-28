@@ -20,7 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -193,7 +197,7 @@ public class ReturnApplyService {
     }
 
     @Transactional
-    public CssdReturnBill approve(String id) {
+    public CssdReturnBill approve(String id, Map<String, Object> body) {
         CssdReturnBill bill = requireBill(id);
         if ("closed".equals(bill.getBillStatus())) {
             throw new BizException("该退库申请已审批");
@@ -207,6 +211,8 @@ public class ReturnApplyService {
         if (bill.getWarehouseId() == null || bill.getWarehouseId().isBlank()) {
             throw new BizException("退库申请未指定仓库");
         }
+        String verifyDest = normalizeVerifyDest(body == null ? null : str(body.get("verifyDest")));
+        String verifyResult = normalizeVerifyResult(body == null ? null : str(body.get("verifyResult")));
         List<CssdReturnItem> items = itemMapper.selectList(new LambdaQueryWrapper<CssdReturnItem>()
                 .eq(CssdReturnItem::getBillId, bill.getId())
                 .orderByAsc(CssdReturnItem::getLineNo));
@@ -218,20 +224,59 @@ public class ReturnApplyService {
         int returned = 0;
         for (CssdReturnItem item : items) {
             CssdPackInstance inst = requireReturnable(bill, item.getInstanceId(), item.getBarcode(), bill.getId());
+            applyVerifyDest(bill, inst, verifyDest, user, now);
+            item.setReturnedFlag(1);
+            itemMapper.updateById(item);
+            returned += 1;
+        }
+        bill.setVerifyDest(verifyDest);
+        bill.setReceivedAt(parseDateTime(body == null ? null : str(body.get("receivedAt")), now));
+        String verifyName = body == null ? null : str(body.get("verifyStaffName"));
+        bill.setVerifyStaffId(user.getStaffId());
+        bill.setVerifyStaffNo(user.getStaffNo());
+        bill.setVerifyStaffName(verifyName == null || verifyName.isBlank() ? user.getStaffName() : verifyName.trim());
+        bill.setVerifiedAt(parseDateTime(body == null ? null : str(body.get("verifiedAt")), now));
+        bill.setVerifyResult(verifyResult);
+        bill.setVerifyRemark(body == null ? null : str(body.get("verifyRemark")));
+        bill.setBillStatus("closed");
+        bill.setReturnedQty(returned);
+        bill.setUpdatedBy(user.getStaffId());
+        bill.setUpdatedByNo(user.getStaffNo());
+        bill.setUpdatedByName(user.getStaffName());
+        billMapper.updateById(bill);
+        return bill;
+    }
+
+    private void applyVerifyDest(CssdReturnBill bill, CssdPackInstance inst, String verifyDest, LoginUser user, OffsetDateTime now) {
+        LambdaUpdateWrapper<CssdPackInstance> uw = new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .set(CssdPackInstance::getWarehouseId, bill.getWarehouseId())
+                .set(CssdPackInstance::getWarehouseCode, bill.getWarehouseCode())
+                .set(CssdPackInstance::getWarehouseName, bill.getWarehouseName())
+                .set(CssdPackInstance::getLocDeptId, null)
+                .set(CssdPackInstance::getLocDeptCode, null)
+                .set(CssdPackInstance::getLocDeptName, null)
+                .set(CssdPackInstance::getUpdatedBy, user.getStaffId())
+                .set(CssdPackInstance::getUpdatedByNo, user.getStaffNo())
+                .set(CssdPackInstance::getUpdatedByName, user.getStaffName())
+                .set(CssdPackInstance::getUpdatedAt, now);
+        if ("wash".equals(verifyDest)) {
+            uw.set(CssdPackInstance::getStatus, "recycled")
+                    .set(CssdPackInstance::getIsolateFlag, 0)
+                    .set(CssdPackInstance::getIsolateAt, null)
+                    .set(CssdPackInstance::getIsolateStaffId, null)
+                    .set(CssdPackInstance::getIsolateStaffNo, null)
+                    .set(CssdPackInstance::getIsolateStaffName, null);
+        } else if ("scrap".equals(verifyDest)) {
+            uw.set(CssdPackInstance::getStatus, "voided")
+                    .set(CssdPackInstance::getIsolateFlag, 0)
+                    .set(CssdPackInstance::getIsolateAt, null)
+                    .set(CssdPackInstance::getIsolateStaffId, null)
+                    .set(CssdPackInstance::getIsolateStaffNo, null)
+                    .set(CssdPackInstance::getIsolateStaffName, null);
+        } else {
             boolean store = !Integer.valueOf(0).equals(inst.getNeedStore());
-            LambdaUpdateWrapper<CssdPackInstance> uw = new LambdaUpdateWrapper<CssdPackInstance>()
-                    .eq(CssdPackInstance::getId, inst.getId())
-                    .set(CssdPackInstance::getStatus, store ? "stored" : "released")
-                    .set(CssdPackInstance::getWarehouseId, bill.getWarehouseId())
-                    .set(CssdPackInstance::getWarehouseCode, bill.getWarehouseCode())
-                    .set(CssdPackInstance::getWarehouseName, bill.getWarehouseName())
-                    .set(CssdPackInstance::getLocDeptId, null)
-                    .set(CssdPackInstance::getLocDeptCode, null)
-                    .set(CssdPackInstance::getLocDeptName, null)
-                    .set(CssdPackInstance::getUpdatedBy, user.getStaffId())
-                    .set(CssdPackInstance::getUpdatedByNo, user.getStaffNo())
-                    .set(CssdPackInstance::getUpdatedByName, user.getStaffName())
-                    .set(CssdPackInstance::getUpdatedAt, now);
+            uw.set(CssdPackInstance::getStatus, store ? "stored" : "released");
             if (store) {
                 uw.set(CssdPackInstance::getStoredAt, now)
                         .set(CssdPackInstance::getStoreStaffId, user.getStaffId())
@@ -243,18 +288,76 @@ public class ReturnApplyService {
                         .set(CssdPackInstance::getReleaseStaffNo, user.getStaffNo())
                         .set(CssdPackInstance::getReleaseStaffName, user.getStaffName());
             }
-            instanceMapper.update(null, uw);
-            item.setReturnedFlag(1);
-            itemMapper.updateById(item);
-            returned += 1;
+            if ("isolate".equals(verifyDest)) {
+                uw.set(CssdPackInstance::getIsolateFlag, 1)
+                        .set(CssdPackInstance::getIsolateAt, now)
+                        .set(CssdPackInstance::getIsolateStaffId, user.getStaffId())
+                        .set(CssdPackInstance::getIsolateStaffNo, user.getStaffNo())
+                        .set(CssdPackInstance::getIsolateStaffName, user.getStaffName());
+            } else {
+                uw.set(CssdPackInstance::getIsolateFlag, 0)
+                        .set(CssdPackInstance::getIsolateAt, null)
+                        .set(CssdPackInstance::getIsolateStaffId, null)
+                        .set(CssdPackInstance::getIsolateStaffNo, null)
+                        .set(CssdPackInstance::getIsolateStaffName, null);
+            }
         }
-        bill.setBillStatus("closed");
-        bill.setReturnedQty(returned);
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
-        return bill;
+        instanceMapper.update(null, uw);
+    }
+
+    private String normalizeVerifyDest(String raw) {
+        String dest = raw == null ? "" : raw.trim();
+        if (dest.isEmpty() || "sterile".equals(dest) || "无菌库房".equals(dest)) {
+            return "sterile";
+        }
+        if ("wash".equals(dest) || "清洗回收".equals(dest)) {
+            return "wash";
+        }
+        if ("scrap".equals(dest) || "报废台账".equals(dest)) {
+            return "scrap";
+        }
+        if ("isolate".equals(dest) || "隔离区".equals(dest)) {
+            return "isolate";
+        }
+        throw new BizException("核验去向无效");
+    }
+
+    private String normalizeVerifyResult(String raw) {
+        String result = raw == null ? "" : raw.trim();
+        if (result.isEmpty() || "pass".equals(result) || "合格可回库".equals(result)) {
+            return "pass";
+        }
+        if ("reprocess".equals(result) || "需重新处理".equals(result)) {
+            return "reprocess";
+        }
+        if ("scrap".equals(result) || "报废".equals(result)) {
+            return "scrap";
+        }
+        if ("isolate_eval".equals(result) || "隔离待评估".equals(result)) {
+            return "isolate_eval";
+        }
+        throw new BizException("核验结论无效");
+    }
+
+    private OffsetDateTime parseDateTime(String raw, OffsetDateTime fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        String s = raw.trim().replace('T', ' ');
+        if (s.length() > 19) {
+            s = s.substring(0, 19);
+        }
+        try {
+            return OffsetDateTime.parse(raw.trim());
+        } catch (DateTimeParseException ignore) {
+            /* fall through */
+        }
+        try {
+            LocalDateTime ldt = LocalDateTime.parse(s, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            return ldt.atZone(ZoneId.of("Asia/Shanghai")).toOffsetDateTime();
+        } catch (DateTimeParseException ignore) {
+            return fallback;
+        }
     }
 
     private void insertItems(CssdReturnBill bill, List<Map<String, Object>> items) {
