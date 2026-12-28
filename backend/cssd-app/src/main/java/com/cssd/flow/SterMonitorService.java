@@ -43,6 +43,7 @@ public class SterMonitorService {
     private final CssdMonitorMapper monitorMapper;
     private final CssdRecallMapper recallMapper;
     private final CssdRecallItemMapper recallItemMapper;
+    private final RecallService recallService;
     private final CssdWarehouseMapper warehouseMapper;
     private final DictConfigController configs;
     private final ObjectMapper objectMapper;
@@ -51,6 +52,7 @@ public class SterMonitorService {
                               CssdPackInstanceMapper instanceMapper, CssdDeviceMapper deviceMapper,
                               CssdDeviceProgramMapper programMapper, CssdMonitorMapper monitorMapper,
                               CssdRecallMapper recallMapper, CssdRecallItemMapper recallItemMapper,
+                              RecallService recallService,
                               CssdWarehouseMapper warehouseMapper, DictConfigController configs, ObjectMapper objectMapper) {
         this.support = support;
         this.loadMapper = loadMapper;
@@ -61,6 +63,7 @@ public class SterMonitorService {
         this.monitorMapper = monitorMapper;
         this.recallMapper = recallMapper;
         this.recallItemMapper = recallItemMapper;
+        this.recallService = recallService;
         this.warehouseMapper = warehouseMapper;
         this.configs = configs;
         this.objectMapper = objectMapper;
@@ -646,6 +649,9 @@ public class SterMonitorService {
         recall.setOperatorNo(user.getStaffNo());
         recall.setOperatorName(user.getStaffName());
         recall.setRecalledAt(support.now());
+        recall.setOccurAt(support.now());
+        recall.setNotifyMethod("站内消息 + 短信");
+        recall.setFinalHandle("待评估后重处理或报废");
         recall.setPackQty(0);
         recallMapper.insert(recall);
         List<CssdPackInstance> scope = instanceMapper.selectList(new LambdaQueryWrapper<CssdPackInstance>()
@@ -679,12 +685,13 @@ public class SterMonitorService {
             ri.setSurgeonId(inst.getSurgeonId());
             ri.setSurgeonNo(inst.getSurgeonNo());
             ri.setSurgeonName(inst.getSurgeonName());
+            recallService.snapshotItem(recall, ri, inst, true);
             recallItemMapper.insert(ri);
-            inst.setStatus("recalled");
-            instanceMapper.updateById(inst);
+            recallService.isolatePack(inst);
         }
         recall.setPackQty(Math.max(0, line - 1));
         recallMapper.updateById(recall);
+        recallService.addLog(recall, "供应中心", "发起召回");
         return recall;
     }
 

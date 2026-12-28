@@ -9,8 +9,10 @@ import com.cssd.infra.entity.CssdDept;
 import com.cssd.infra.entity.CssdPackInstance;
 import com.cssd.infra.entity.CssdRecall;
 import com.cssd.infra.entity.CssdRecallItem;
+import com.cssd.infra.entity.CssdRecallLog;
 import com.cssd.infra.mapper.CssdPackInstanceMapper;
 import com.cssd.infra.mapper.CssdRecallItemMapper;
+import com.cssd.infra.mapper.CssdRecallLogMapper;
 import com.cssd.infra.mapper.CssdRecallMapper;
 import com.cssd.security.LoginUser;
 import org.springframework.stereotype.Service;
@@ -37,13 +39,16 @@ public class RecallService {
     private final FlowSupport support;
     private final CssdRecallMapper recallMapper;
     private final CssdRecallItemMapper itemMapper;
+    private final CssdRecallLogMapper logMapper;
     private final CssdPackInstanceMapper instanceMapper;
 
     public RecallService(FlowSupport support, CssdRecallMapper recallMapper,
-                         CssdRecallItemMapper itemMapper, CssdPackInstanceMapper instanceMapper) {
+                         CssdRecallItemMapper itemMapper, CssdRecallLogMapper logMapper,
+                         CssdPackInstanceMapper instanceMapper) {
         this.support = support;
         this.recallMapper = recallMapper;
         this.itemMapper = itemMapper;
+        this.logMapper = logMapper;
         this.instanceMapper = instanceMapper;
     }
 
@@ -99,9 +104,35 @@ public class RecallService {
 
     public List<CssdRecallItem> items(String recallId) {
         CssdRecall recall = requireRecall(recallId);
-        return itemMapper.selectList(new LambdaQueryWrapper<CssdRecallItem>()
+        List<CssdRecallItem> list = itemMapper.selectList(new LambdaQueryWrapper<CssdRecallItem>()
                 .eq(CssdRecallItem::getRecallId, recall.getId())
                 .orderByAsc(CssdRecallItem::getLineNo));
+        for (CssdRecallItem item : list) {
+            fillItemDisplay(recall, item);
+        }
+        return list;
+    }
+
+    public List<CssdRecallLog> logs(String recallId) {
+        CssdRecall recall = requireRecall(recallId);
+        List<CssdRecallLog> list = logMapper.selectList(new LambdaQueryWrapper<CssdRecallLog>()
+                .eq(CssdRecallLog::getRecallId, recall.getId())
+                .orderByAsc(CssdRecallLog::getOccurredAt)
+                .orderByAsc(CssdRecallLog::getCreatedAt));
+        if (!list.isEmpty()) {
+            return list;
+        }
+        List<CssdRecallLog> fallback = new ArrayList<>();
+        if (!"draft".equals(normalizeStatus(recall.getRecallStatus()))) {
+            fallback.add(synthLog(recall, recall.getRecalledAt() != null ? recall.getRecalledAt() : recall.getCreatedAt(),
+                    first(recall.getDutyDeptName(), "供应中心"), recall.getOperatorName(), "发起召回"));
+        }
+        if ("closed".equals(normalizeStatus(recall.getRecallStatus()))) {
+            fallback.add(synthLog(recall, recall.getUpdatedAt() != null ? recall.getUpdatedAt() : support.now(),
+                    first(recall.getDutyDeptName(), "供应中心"),
+                    first(recall.getUpdatedByName(), recall.getOperatorName()), "确认召回完成"));
+        }
+        return fallback;
     }
 
     public Map<String, Object> lookup(String keyword, String scope) {
@@ -178,7 +209,11 @@ public class RecallService {
         recall.setPackQty(packs.size());
         recall.setRecallStatus("processing");
         recall.setRecalledAt(support.now());
+        if (recall.getFinalHandle() == null || recall.getFinalHandle().isBlank()) {
+            recall.setFinalHandle("待评估后重处理或报废");
+        }
         recallMapper.updateById(recall);
+        addLog(recall, first(recall.getDutyDeptName(), "供应中心"), "发起召回");
         fillDisplay(recall);
         return recall;
     }
@@ -233,6 +268,9 @@ public class RecallService {
         recall.setNotifyDeptJson(normalizeAttachJson(body.get("notifyDeptJson")));
         recall.setNotifyMethod(first(str(body.get("notifyMethod")), "站内消息 + 短信"));
         recall.setPackQty(packs.size());
+        if (recall.getFinalHandle() == null || recall.getFinalHandle().isBlank()) {
+            recall.setFinalHandle("待评估后重处理或报废");
+        }
         if (updating) {
             recallMapper.updateById(recall);
             itemMapper.delete(new LambdaQueryWrapper<CssdRecallItem>().eq(CssdRecallItem::getRecallId, recall.getId()));
@@ -240,6 +278,9 @@ public class RecallService {
             recallMapper.insert(recall);
         }
         insertItems(recall, packs, !draft);
+        if (!draft) {
+            addLog(recall, first(recall.getDutyDeptName(), "供应中心"), "发起召回");
+        }
         fillDisplay(recall);
         return recall;
     }
@@ -252,16 +293,20 @@ public class RecallService {
         }
         LoginUser user = support.user();
         recall.setRecallStatus("closed");
+        if (recall.getFinalHandle() == null || recall.getFinalHandle().isBlank()) {
+            recall.setFinalHandle("待评估后重处理或报废");
+        }
         recall.setUpdatedBy(user.getStaffId());
         recall.setUpdatedByNo(user.getStaffNo());
         recall.setUpdatedByName(user.getStaffName());
         recallMapper.updateById(recall);
+        addLog(recall, first(recall.getDutyDeptName(), "供应中心"), "确认召回完成");
         fillDisplay(recall);
         return recall;
     }
 
     @Transactional
-    public CssdPackInstance confirmReturn(String barcode) {
+    public CssdPackInstance confirmReturn(String barcode, String recallId) {
         if (barcode == null || barcode.isBlank()) {
             throw new BizException("请扫描包条码");
         }
@@ -272,7 +317,48 @@ public class RecallService {
             throw new BizException("非召回包");
         }
         support.requireOrg(inst.getOrgId());
+        CssdRecallItem item = findOpenItem(inst, recallId);
+        CssdRecall recall = requireRecall(item.getRecallId());
+        if (!"processing".equals(normalizeStatus(recall.getRecallStatus()))) {
+            throw new BizException("仅处置中的召回可扫码收回");
+        }
+        LoginUser user = support.user();
+        String fromDept = first(item.getLocDeptName(), inst.getLocDeptName());
+        item.setItemStatus("isolated");
+        item.setReturnedAt(support.now());
+        item.setReturnedByName(user.getStaffName());
+        item.setLocDeptName("供应中心");
+        itemMapper.updateById(item);
+        inst.setIsolateFlag(1);
+        inst.setIsolateAt(support.now());
+        inst.setIsolateStaffId(user.getStaffId());
+        inst.setIsolateStaffNo(user.getStaffNo());
+        inst.setIsolateStaffName(user.getStaffName());
+        inst.setLocDeptName("供应中心");
+        instanceMapper.updateById(inst);
+        addLog(recall, first(fromDept, "供应中心"), "确认停用并退回");
         return inst;
+    }
+
+    private CssdRecallItem findOpenItem(CssdPackInstance inst, String recallId) {
+        LambdaQueryWrapper<CssdRecallItem> qw = new LambdaQueryWrapper<CssdRecallItem>()
+                .eq(CssdRecallItem::getInstanceId, inst.getId())
+                .orderByDesc(CssdRecallItem::getCreatedAt)
+                .last("LIMIT 1");
+        if (recallId != null && !recallId.isBlank()) {
+            qw.eq(CssdRecallItem::getRecallId, recallId.trim());
+        }
+        CssdRecallItem item = itemMapper.selectOne(qw);
+        if (item == null) {
+            throw new BizException("该包不在召回明细中");
+        }
+        if (item.getOrgId() != null && !item.getOrgId().isBlank()) {
+            support.requireOrg(item.getOrgId());
+        }
+        if ("isolated".equals(item.getItemStatus()) && item.getReturnedAt() != null) {
+            throw new BizException("该包已收回");
+        }
+        return item;
     }
 
     private List<CssdPackInstance> resolvePacks(Map<String, Object> body) {
@@ -350,12 +436,117 @@ public class RecallService {
             ri.setSurgeonId(inst.getSurgeonId());
             ri.setSurgeonNo(inst.getSurgeonNo());
             ri.setSurgeonName(inst.getSurgeonName());
+            snapshotItem(recall, ri, inst, markRecalled);
             itemMapper.insert(ri);
             if (markRecalled) {
-                inst.setStatus("recalled");
-                instanceMapper.updateById(inst);
+                isolatePack(inst);
             }
         }
+    }
+
+    public void snapshotItem(CssdRecall recall, CssdRecallItem ri, CssdPackInstance inst, boolean markRecalled) {
+        ri.setOrgId(recall.getOrgId());
+        ri.setOrgCode(recall.getOrgCode());
+        ri.setBatchNo(first(inst.getSterLoadNo(), recall.getBatchNo()));
+        ri.setSterilizeDate(inst.getSterilizeDate());
+        ri.setExpireDate(inst.getExpireDate());
+        if (markRecalled) {
+            ri.setItemStatus(inCssd(inst) ? "isolated" : "pending");
+        }
+    }
+
+    public void isolatePack(CssdPackInstance inst) {
+        LoginUser user = support.user();
+        inst.setStatus("recalled");
+        inst.setIsolateFlag(1);
+        inst.setIsolateAt(support.now());
+        inst.setIsolateStaffId(user.getStaffId());
+        inst.setIsolateStaffNo(user.getStaffNo());
+        inst.setIsolateStaffName(user.getStaffName());
+        instanceMapper.updateById(inst);
+    }
+
+    public void addLog(CssdRecall recall, String deptName, String actionText) {
+        LoginUser user = support.user();
+        CssdRecallLog log = new CssdRecallLog();
+        log.setId(support.id());
+        log.setOrgId(recall.getOrgId());
+        log.setOrgCode(recall.getOrgCode());
+        log.setRecallId(recall.getId());
+        log.setRecallNo(recall.getRecallNo());
+        log.setOccurredAt(support.now());
+        log.setDeptName(first(deptName, first(recall.getDutyDeptName(), "供应中心")));
+        log.setStaffId(user.getStaffId());
+        log.setStaffNo(user.getStaffNo());
+        log.setStaffName(user.getStaffName());
+        log.setActionText(actionText);
+        logMapper.insert(log);
+    }
+
+    private void fillItemDisplay(CssdRecall recall, CssdRecallItem item) {
+        CssdPackInstance inst = item.getInstanceId() == null ? null : instanceMapper.selectById(item.getInstanceId());
+        if (inst != null) {
+            try {
+                support.requireOrg(inst.getOrgId());
+            } catch (BizException e) {
+                inst = null;
+            }
+        }
+        if (item.getBatchNo() == null || item.getBatchNo().isBlank()) {
+            item.setBatchNo(inst != null ? first(inst.getSterLoadNo(), recall.getBatchNo()) : recall.getBatchNo());
+        }
+        if (item.getSterilizeDate() == null && inst != null) {
+            item.setSterilizeDate(inst.getSterilizeDate());
+        }
+        if (item.getExpireDate() == null && inst != null) {
+            item.setExpireDate(inst.getExpireDate());
+        }
+        boolean isolated = "isolated".equals(item.getItemStatus())
+                || (item.getItemStatus() == null || item.getItemStatus().isBlank())
+                && inst != null && inCssdAfterRecall(inst);
+        if (item.getItemStatus() == null || item.getItemStatus().isBlank()) {
+            item.setItemStatus(isolated ? "isolated" : "pending");
+        }
+        item.setItemStatusLabel("isolated".equals(item.getItemStatus()) ? "已隔离" : "待召回");
+        if ("isolated".equals(item.getItemStatus())) {
+            item.setCurrentLocName(first(item.getLocDeptName(), inst == null ? "" : inst.getLocDeptName()));
+        } else if (inst != null) {
+            item.setCurrentLocName(first(inst.getLocDeptName(), item.getLocDeptName()));
+        } else {
+            item.setCurrentLocName(item.getLocDeptName());
+        }
+        if ("draft".equals(normalizeStatus(recall.getRecallStatus()))) {
+            item.setItemStatusLabel("-");
+        }
+    }
+
+    private boolean inCssd(CssdPackInstance inst) {
+        String status = inst.getStatus();
+        if ("stored".equals(status) || "released".equals(status)) {
+            return true;
+        }
+        String loc = inst.getLocDeptName();
+        return loc != null && loc.contains("供应");
+    }
+
+    private boolean inCssdAfterRecall(CssdPackInstance inst) {
+        if (inst.getIsolateFlag() != null && inst.getIsolateFlag() == 1) {
+            String loc = inst.getLocDeptName();
+            return loc == null || loc.isBlank() || loc.contains("供应");
+        }
+        return inCssd(inst);
+    }
+
+    private CssdRecallLog synthLog(CssdRecall recall, OffsetDateTime at, String dept, String staff, String action) {
+        CssdRecallLog log = new CssdRecallLog();
+        log.setId(recall.getId() + "-" + action);
+        log.setRecallId(recall.getId());
+        log.setRecallNo(recall.getRecallNo());
+        log.setOccurredAt(at);
+        log.setDeptName(dept);
+        log.setStaffName(staff);
+        log.setActionText(action);
+        return log;
     }
 
     private void fillDutyDept(CssdRecall recall, String deptId) {
@@ -402,6 +593,9 @@ public class RecallService {
         }
         if (row.getNotifyMethod() == null || row.getNotifyMethod().isBlank()) {
             row.setNotifyMethod("站内消息 + 短信");
+        }
+        if (row.getFinalHandle() == null || row.getFinalHandle().isBlank()) {
+            row.setFinalHandle("待评估后重处理或报废");
         }
         row.setRecallStatus(normalizeStatus(row.getRecallStatus()));
         if (row.getPackQty() == null) {

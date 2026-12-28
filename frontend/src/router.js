@@ -29,6 +29,10 @@ import Master from './views/Master.vue'
 import Alerts from './views/Alerts.vue'
 import Bypass from './views/Bypass.vue'
 import Placeholder from './views/Placeholder.vue'
+import PackCost from './views/PackCost.vue'
+import DeptCharge from './views/DeptCharge.vue'
+import Workload from './views/Workload.vue'
+import CostReport from './views/CostReport.vue'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -56,7 +60,11 @@ const router = createRouter({
         { path: 'adverse/register', component: AdverseEvent, meta: { title: '不良事件登记', adverseMode: 'register' } },
         { path: 'adverse/approve', component: AdverseEvent, meta: { title: '质控审批', adverseMode: 'approve' } },
         { path: 'adverse/ledger', component: AdverseEvent, meta: { title: '不良事件台账', adverseMode: 'ledger' } },
-        { path: 'cost', component: Placeholder, meta: { title: '成本核算管理' } },
+        { path: 'cost', redirect: '/cost/pack' },
+        { path: 'cost/pack', component: PackCost, meta: { title: '包成本测算' } },
+        { path: 'cost/charge', component: DeptCharge, meta: { title: '科室计费明细' } },
+        { path: 'cost/workload', component: Workload, meta: { title: '工作量统计' } },
+        { path: 'cost/report', component: CostReport, meta: { title: '成本核算报表' } },
         { path: 'report', component: Placeholder, meta: { title: '报表统计管理' } },
         { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
         { path: 'dept/item-apply', redirect: '/clinical' },
@@ -98,7 +106,10 @@ function coldStartHome() {
       if (list.includes('adverse') || list.includes('adverse-register')) return '/adverse/register'
       if (list.includes('adverse-approve')) return '/adverse/approve'
       if (list.includes('adverse-ledger')) return '/adverse/ledger'
-      if (list.includes('cost')) return '/cost'
+      if (list.includes('cost') || list.includes('cost-pack')) return '/cost/pack'
+      if (list.includes('cost-charge')) return '/cost/charge'
+      if (list.includes('cost-workload')) return '/cost/workload'
+      if (list.includes('cost-report')) return '/cost/report'
       if (list.includes('report')) return '/report'
       return '/md'
     }

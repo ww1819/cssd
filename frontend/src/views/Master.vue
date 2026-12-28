@@ -3393,7 +3393,16 @@ const authMenuTreeFull = [
       { id: 'adverse-ledger', label: '不良事件台账' }
     ]
   },
-  { id: 'cost', label: '成本核算管理' },
+  {
+    id: 'cost',
+    label: '成本核算管理',
+    children: [
+      { id: 'cost-pack', label: '包成本测算' },
+      { id: 'cost-charge', label: '科室计费明细' },
+      { id: 'cost-workload', label: '工作量统计' },
+      { id: 'cost-report', label: '成本核算报表' }
+    ]
+  },
   { id: 'report', label: '报表统计管理' },
   { id: 'trace', label: '追溯查询' },
   { id: 'alerts', label: '告警与召回' },
@@ -3444,6 +3453,12 @@ function filterAuthMenuTree(nodes, allowedKeys) {
     allowed.add('adverse-register')
     allowed.add('adverse-approve')
     allowed.add('adverse-ledger')
+  }
+  if (allowed.has('cost') || allowed.has('cost-pack') || allowed.has('cost-charge')) {
+    allowed.add('cost-pack')
+    allowed.add('cost-charge')
+    allowed.add('cost-workload')
+    allowed.add('cost-report')
   }
   if (allowed.has('ster') || allowed.has('dept-replenish')) allowed.add('ster-dist')
   const hasDeptMenu = allowed.has('dept-mgmt') || allowed.has('dept-recv') || allowed.has('clinical')

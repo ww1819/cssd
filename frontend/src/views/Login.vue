@@ -105,7 +105,10 @@ async function go() {
       else if (menuAuth.includes('adverse') || menuAuth.includes('adverse-register')) home = '/adverse/register'
       else if (menuAuth.includes('adverse-approve')) home = '/adverse/approve'
       else if (menuAuth.includes('adverse-ledger')) home = '/adverse/ledger'
-      else if (menuAuth.includes('cost')) home = '/cost'
+      else if (menuAuth.includes('cost') || menuAuth.includes('cost-pack')) home = '/cost/pack'
+      else if (menuAuth.includes('cost-charge')) home = '/cost/charge'
+      else if (menuAuth.includes('cost-workload')) home = '/cost/workload'
+      else if (menuAuth.includes('cost-report')) home = '/cost/report'
       else if (menuAuth.includes('report')) home = '/report'
     }
     router.push(home)

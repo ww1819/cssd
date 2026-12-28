@@ -40,4 +40,5 @@ public class CssdRecall extends BaseEntity {
     private String operatorName;
     private OffsetDateTime recalledAt;
     private String remark;
+    private String finalHandle;
 }

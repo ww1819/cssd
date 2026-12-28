@@ -44,6 +44,11 @@ public class RecallController {
         return ApiResult.ok(recallService.items(id));
     }
 
+    @GetMapping("/recall/{id}/logs")
+    public ApiResult<?> logs(@PathVariable String id) {
+        return ApiResult.ok(recallService.logs(id));
+    }
+
     @PostMapping("/recall")
     public ApiResult<?> create(@RequestBody Map<String, Object> body) {
         return ApiResult.ok(recallService.create(body));
@@ -66,6 +71,8 @@ public class RecallController {
 
     @PostMapping("/recall/return")
     public ApiResult<?> recallReturn(@RequestBody Map<String, String> body) {
-        return ApiResult.ok(recallService.confirmReturn(body == null ? null : body.get("barcode")));
+        return ApiResult.ok(recallService.confirmReturn(
+                body == null ? null : body.get("barcode"),
+                body == null ? null : body.get("recallId")));
     }
 }

@@ -201,64 +201,97 @@
       >
         <template #header>
           <div class="add-dialog-hd">
-            <span class="add-dialog-title">{{ detailTitle }}</span>
+            <span class="add-dialog-title">召回处置</span>
             <button type="button" class="add-dialog-close" title="关闭" @click="detailVisible = false">关闭</button>
           </div>
         </template>
-        <div class="add-dialog-main">
-          <div class="add-search-box">
-            <el-form :inline="true" class="add-form-grid add-form-grid--row" @submit.prevent>
-              <el-form-item label="单据状态">
-                <el-tag :type="current.recallStatus === 'closed' ? 'success' : 'warning'" size="default" effect="light" class="bill-status-tag">
-                  {{ statusLabel(current.recallStatus) }}
-                </el-tag>
-              </el-form-item>
-              <el-form-item label="召回编号">
-                <el-input :model-value="current.recallNo" disabled class="add-field add-field--bill" />
-              </el-form-item>
-              <el-form-item label="召回名称">
-                <el-input :model-value="current.recallName" disabled class="add-field add-field--bill" />
-              </el-form-item>
-              <el-form-item label="召回类型">
-                <el-input :model-value="typeLabel(current.recallType)" disabled class="add-field add-field--dept" />
-              </el-form-item>
-              <el-form-item label="风险等级">
-                <el-input :model-value="riskLabel(current.riskLevel)" disabled class="add-field add-field--staff" />
-              </el-form-item>
-              <el-form-item label="涉及批次">
-                <el-input :model-value="current.batchNo" disabled class="add-field add-field--bill" />
-              </el-form-item>
-              <el-form-item label="责任科室">
-                <el-input :model-value="current.dutyDeptName" disabled class="add-field add-field--dept" />
-              </el-form-item>
-              <el-form-item label="涉及包数">
-                <el-input :model-value="String(current.packQty || items.length || '')" disabled class="add-field add-field--qty" />
-              </el-form-item>
-            </el-form>
+        <div class="add-dialog-main recall-dispose-main">
+          <div class="recall-dispose-toolbar">
+            <span class="recall-status-pill" :class="current.recallStatus === 'closed' ? 'is-closed' : 'is-processing'">
+              {{ statusLabel(current.recallStatus) }}
+            </span>
+            <el-button
+              v-if="executeMode && current.recallStatus !== 'closed'"
+              type="primary"
+              :loading="saving"
+              @click="closeRecall"
+            >确认召回完成</el-button>
           </div>
-          <div v-if="executeMode && current.recallStatus !== 'closed'" class="add-action-box">
-            <el-input v-model="retBc" clearable placeholder="在科召回扫码退回" class="add-field add-field--tpl" @keyup.enter="confirmReturn" />
-            <el-button type="primary" @click="confirmReturn">确认收回</el-button>
-          </div>
-          <div class="add-dialog-table-wrap">
-            <el-table :data="items" border height="100%" class="detail-table add-draft-table" empty-text="暂无召回明细">
-              <el-table-column type="index" label="序号" width="64" align="center" />
-              <el-table-column prop="barcode" label="包条码" min-width="140" show-overflow-tooltip />
-              <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
-              <el-table-column prop="locDeptName" label="所在科室" min-width="110" show-overflow-tooltip />
-              <el-table-column label="已使用" width="80" align="center">
-                <template #default="{ row }">{{ row.usedFlag === 1 ? '是' : '否' }}</template>
-              </el-table-column>
-              <el-table-column prop="patientName" label="患者" min-width="90" show-overflow-tooltip />
-              <el-table-column prop="patientNo" label="住院号" min-width="110" show-overflow-tooltip />
-            </el-table>
-          </div>
+
+          <section class="recall-section recall-section--mint">
+            <div class="recall-section-hd recall-section-hd--mint">召回抬头</div>
+            <div class="recall-head-grid">
+              <div class="recall-head-item"><span>召回编号:</span><b>{{ current.recallNo || '-' }}</b></div>
+              <div class="recall-head-item"><span>召回名称:</span><b>{{ current.recallName || '-' }}</b></div>
+              <div class="recall-head-item"><span>召回等级:</span><b>{{ riskLabel(current.riskLevel) }}</b></div>
+              <div class="recall-head-item"><span>发起时间:</span><b>{{ formatDateTime(current.recalledAt || current.createdAt) || '-' }}</b></div>
+              <div class="recall-head-item"><span>责任人:</span><b>{{ current.operatorName || '-' }}</b></div>
+              <div class="recall-head-item"><span>召回类型:</span><b>{{ typeLabel(current.recallType) || '-' }}</b></div>
+              <div class="recall-head-item"><span>发生时间:</span><b>{{ formatDate(current.occurAt) || '-' }}</b></div>
+              <div class="recall-head-item"><span>责任科室:</span><b>{{ current.dutyDeptName || '-' }}</b></div>
+            </div>
+          </section>
+
+          <section class="recall-section recall-section--mint recall-section--table">
+            <div class="recall-section-hd recall-section-hd--mint">召回范围</div>
+            <div v-if="executeMode && current.recallStatus !== 'closed'" class="recall-scan-bar">
+              <el-input v-model="retBc" clearable placeholder="在科召回扫码退回" @keyup.enter="confirmReturn" />
+              <el-button type="primary" @click="confirmReturn">确认收回</el-button>
+            </div>
+            <div class="recall-dispose-table-wrap">
+              <el-table :data="items" border height="100%" class="detail-table" empty-text="暂无召回明细">
+                <el-table-column prop="barcode" label="包条码" min-width="150" show-overflow-tooltip />
+                <el-table-column prop="templateName" label="包名称" min-width="130" show-overflow-tooltip />
+                <el-table-column prop="batchNo" label="灭菌批次" min-width="140" show-overflow-tooltip />
+                <el-table-column label="灭菌日期" min-width="110" align="center">
+                  <template #default="{ row }">{{ formatDate(row.sterilizeDate) }}</template>
+                </el-table-column>
+                <el-table-column label="失效日期" min-width="110" align="center">
+                  <template #default="{ row }">{{ formatDate(row.expireDate) }}</template>
+                </el-table-column>
+                <el-table-column label="当前位置" min-width="110" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.currentLocName || row.locDeptName || '-' }}</template>
+                </el-table-column>
+                <el-table-column label="召回状态" width="100" align="center">
+                  <template #default="{ row }">
+                    <span class="item-status" :class="row.itemStatus === 'isolated' ? 'is-isolated' : 'is-pending'">
+                      {{ row.itemStatusLabel || (row.itemStatus === 'isolated' ? '已隔离' : '待召回') }}
+                    </span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </section>
+
+          <section class="recall-section recall-section--mint">
+            <div class="recall-section-hd recall-section-hd--mint">执行轨迹</div>
+            <div class="recall-timeline">
+              <div v-if="!logs.length" class="recall-timeline-empty">暂无执行轨迹</div>
+              <div v-for="(log, idx) in logs" :key="log.id || idx" class="recall-timeline-item">
+                <i class="recall-timeline-dot"></i>
+                <span class="recall-timeline-time">{{ formatDateTime(log.occurredAt) }}</span>
+                <span class="recall-timeline-dept">{{ log.deptName || '-' }}</span>
+                <span class="recall-timeline-staff">{{ log.staffName || '-' }}</span>
+                <span class="recall-timeline-action">{{ log.actionText || '-' }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="recall-section recall-section--mint">
+            <div class="recall-section-hd recall-section-hd--mint">处置结果</div>
+            <div class="recall-result-grid">
+              <div><span>隔离数量:</span><b>{{ resultStats.isolateQty }}</b></div>
+              <div><span>已回收数量:</span><b>{{ resultStats.returnedQty }}</b></div>
+              <div><span>待回收数量:</span><b>{{ resultStats.pendingQty }}</b></div>
+              <div><span>待核查数量:</span><b>{{ resultStats.checkQty }}</b></div>
+              <div class="recall-result-final"><span>最终处置:</span><b>{{ current.finalHandle || '待评估后重处理或报废' }}</b></div>
+            </div>
+          </section>
         </div>
         <template #footer>
-          <div class="add-dialog-ft">
-            <el-button @click="printDetail">打印</el-button>
-            <el-button v-if="executeMode && current.recallStatus !== 'closed'" type="success" :loading="saving" @click="closeRecall">闭环</el-button>
-            <el-button @click="detailVisible = false">关闭</el-button>
+          <div class="add-dialog-ft add-dialog-ft--end">
+            <el-button @click="detailVisible = false">返回列表</el-button>
+            <el-button type="primary" @click="printDetail">打印召回单</el-button>
           </div>
         </template>
       </el-dialog>
@@ -336,6 +369,7 @@ import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import http from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { orgOptions, selectedOrgId, effectiveOrgId } from '../orgContext'
 
 const recallTypes = [
   { value: 'ster_abnormal', label: '灭菌异常' },
@@ -356,6 +390,7 @@ const createVisible = ref(false)
 const detailVisible = ref(false)
 const executeMode = ref(false)
 const items = ref([])
+const logs = ref([])
 const retBc = ref('')
 const current = reactive({})
 
@@ -391,7 +426,15 @@ const involvedDeptText = computed(() => {
   return names.join('、')
 })
 
-const detailTitle = computed(() => (executeMode.value ? '召回执行' : '召回详情'))
+const resultStats = computed(() => {
+  const list = items.value || []
+  return {
+    isolateQty: list.length,
+    returnedQty: list.filter((x) => x.itemStatus === 'isolated').length,
+    pendingQty: list.filter((x) => x.itemStatus !== 'isolated').length,
+    checkQty: list.filter((x) => x.usedFlag === 1).length
+  }
+})
 
 function typeLabel(v) {
   return recallTypes.find((x) => x.value === v)?.label || v || ''
@@ -420,6 +463,10 @@ function formatDateTime(v) {
   const s = String(v || '').trim()
   if (!s) return ''
   return s.replace('T', ' ').slice(0, 19)
+}
+function formatDate(v) {
+  const s = formatDateTime(v)
+  return s ? s.slice(0, 10) : ''
 }
 function parseJsonList(raw) {
   if (Array.isArray(raw)) return raw
@@ -653,44 +700,239 @@ async function openDraft(row) {
   createVisible.value = true
 }
 
-async function openDetail(row, execute) {
-  executeMode.value = !!execute
-  Object.assign(current, row)
-  retBc.value = ''
+async function loadDispose(id) {
   try {
-    items.value = (await http.get('/recall/' + row.id + '/items'))?.data || []
+    const header = (await http.get('/recall/' + id))?.data
+    if (header) Object.assign(current, header)
+  } catch {
+    /* keep list row */
+  }
+  try {
+    items.value = (await http.get('/recall/' + id + '/items'))?.data || []
   } catch {
     items.value = []
   }
+  try {
+    logs.value = (await http.get('/recall/' + id + '/logs'))?.data || []
+  } catch {
+    logs.value = []
+  }
+}
+async function openDetail(row, execute) {
+  executeMode.value = !!execute
+  Object.keys(current).forEach((k) => delete current[k])
+  Object.assign(current, row)
+  retBc.value = ''
+  items.value = []
+  logs.value = []
   detailVisible.value = true
+  await loadDispose(row.id)
 }
 async function confirmReturn() {
   const barcode = String(retBc.value || '').trim()
   if (!barcode) return
   try {
-    await http.post('/recall/return', { barcode })
+    await http.post('/recall/return', { barcode, recallId: current.id })
     ElMessage.success('已确认收回')
     retBc.value = ''
+    await loadDispose(current.id)
   } catch (e) {
     ElMessage.error(e?.message || '收回失败')
   }
 }
 async function closeRecall() {
   try {
-    await ElMessageBox.confirm('确认将该召回单闭环？', '提示', { type: 'warning' })
+    await ElMessageBox.confirm('确认召回完成？', '提示', { type: 'warning' })
     saving.value = true
     const data = (await http.post('/recall/' + current.id + '/close'))?.data
     Object.assign(current, data || { recallStatus: 'closed' })
-    ElMessage.success('已闭环')
+    executeMode.value = false
+    ElMessage.success('召回已完成')
+    await loadDispose(current.id)
     await loadList()
   } catch (e) {
-    if (e !== 'cancel') ElMessage.error(e?.message || '闭环失败')
+    if (e !== 'cancel') ElMessage.error(e?.message || '确认召回完成失败')
   } finally {
     saving.value = false
   }
 }
-function printDetail() {
-  window.print()
+function escHtml(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+function printNow() {
+  return nowText()
+}
+function currentStaffName() {
+  try {
+    return JSON.parse(localStorage.getItem('cssd_staff') || '{}')?.staffName || ''
+  } catch {
+    return ''
+  }
+}
+function hospitalName() {
+  const id = effectiveOrgId() || selectedOrgId.value
+  const hit = orgOptions.value.find((o) => o.id === id) || orgOptions.value[0]
+  return hit?.campusName || '消毒供应中心'
+}
+function logResult(action, closed) {
+  const text = String(action || '')
+  if (text.includes('通知')) return '已停用'
+  if (text.includes('退回') || text.includes('收回')) return '已退回'
+  if (text.includes('核查')) return closed ? '已完成' : '待处理'
+  if (text.includes('完成') || text.includes('闭环')) return '已完成'
+  if (text.includes('发起')) return '已发起'
+  return closed ? '已完成' : '处理中'
+}
+function recallReasonText() {
+  const remark = String(current.remark || '').trim()
+  if (remark) return remark
+  const type = typeLabel(current.recallType) || '异常'
+  const batch = current.batchNo ? `批次 ${current.batchNo}` : '相关批次'
+  return `该${batch}${type}，经评估存在风险，决定对涉及无菌包实施召回。`
+}
+async function printDetail() {
+  if (!current.id) {
+    ElMessage.warning('暂无召回单可打印')
+    return
+  }
+  await loadDispose(current.id)
+  const closed = current.recallStatus === 'closed'
+  const itemRows = (items.value || []).map((it, i) => `<tr>
+      <td class="c">${i + 1}</td>
+      <td>${escHtml(it.barcode)}</td>
+      <td>${escHtml(it.templateName)}</td>
+      <td>${escHtml(it.batchNo || current.batchNo)}</td>
+      <td class="c">${escHtml(formatDate(it.expireDate))}</td>
+      <td>${escHtml(it.templateCode || it.templateName)}</td>
+    </tr>`).join('') || '<tr><td class="c" colspan="6">暂无召回物品</td></tr>'
+  const logRows = (logs.value || []).map((log, i) => `<tr>
+      <td class="c">${i + 1}</td>
+      <td>${escHtml(formatDateTime(log.occurredAt))}</td>
+      <td>${escHtml(log.deptName)}</td>
+      <td>${escHtml(log.staffName)}</td>
+      <td>${escHtml(log.actionText)}</td>
+      <td class="c">${escHtml(logResult(log.actionText, closed))}</td>
+    </tr>`).join('') || '<tr><td class="c" colspan="6">暂无召回历史</td></tr>'
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>器械召回单 ${escHtml(current.recallNo)}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "SimSun", "Microsoft YaHei", serif; color: #000; font-size: 13px; }
+    .sheet { width: 100%; }
+    .hd { text-align: center; position: relative; padding: 0 0 8px; }
+    .hd h1 { margin: 0; font-size: 24px; letter-spacing: 2px; }
+    .hd h2 { margin: 4px 0 0; font-size: 22px; letter-spacing: 4px; }
+    .bill-no { position: absolute; right: 0; bottom: 8px; font-size: 13px; }
+    .sec { margin: 10px 0 4px; padding: 4px 8px; background: #e7f5f2; color: #1f6f68; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { border: 1px solid #000; padding: 5px 6px; vertical-align: middle; }
+    .info td { width: 33.33%; }
+    .reason { min-height: 52px; border: 1px solid #000; padding: 8px; line-height: 1.6; }
+    .split { display: flex; gap: 12px; align-items: flex-start; margin-top: 4px; }
+    .split-main { flex: 1; min-width: 0; }
+    .sign { width: 210px; flex-shrink: 0; padding-top: 28px; }
+    .sign div { margin: 0 0 18px; }
+    .sign span { display: inline-block; min-width: 118px; border-bottom: 1px solid #000; height: 18px; }
+    th { font-weight: 700; text-align: center; background: #f7f7f7; }
+    .c { text-align: center; }
+    .packs td, .logs td { height: 26px; }
+    .ft { display: flex; gap: 28px; margin-top: 14px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="hd">
+      <h1>${escHtml(hospitalName())}</h1>
+      <h2>器械召回单</h2>
+      <div class="bill-no">${escHtml(current.recallNo)}</div>
+    </div>
+    <div class="sec">召回信息</div>
+    <table class="info">
+      <tr>
+        <td>召回名称：${escHtml(current.recallName)}</td>
+        <td>召回类型：${escHtml(typeLabel(current.recallType))}</td>
+        <td>发起时间：${escHtml(formatDateTime(current.recalledAt || current.createdAt))}</td>
+      </tr>
+      <tr>
+        <td>召回等级：${escHtml(riskLabel(current.riskLevel))}</td>
+        <td>风险等级：${escHtml(riskLabel(current.riskLevel))}</td>
+        <td>责任科室：${escHtml(current.dutyDeptName)}</td>
+      </tr>
+      <tr>
+        <td>责任人：${escHtml(current.operatorName)}</td>
+        <td>涉及批次：${escHtml(current.batchNo)}</td>
+        <td>涉及包数：${escHtml(current.packQty || items.value.length || 0)}</td>
+      </tr>
+    </table>
+    <div class="sec">召回原因</div>
+    <div class="reason">${escHtml(recallReasonText())}</div>
+    <div class="split">
+      <div class="split-main">
+        <div class="sec">召回物品</div>
+        <table class="packs">
+          <thead>
+            <tr>
+              <th style="width:42px">序号</th>
+              <th>包条码</th>
+              <th>包名称</th>
+              <th>灭菌批次</th>
+              <th style="width:92px">失效日期</th>
+              <th>规格/模板</th>
+            </tr>
+          </thead>
+          <tbody>${itemRows}</tbody>
+        </table>
+        <div class="sec">召回历史</div>
+        <table class="logs">
+          <thead>
+            <tr>
+              <th style="width:42px">序号</th>
+              <th>时间</th>
+              <th>科室</th>
+              <th>操作人</th>
+              <th>处置动作</th>
+              <th style="width:72px">结果</th>
+            </tr>
+          </thead>
+          <tbody>${logRows}</tbody>
+        </table>
+      </div>
+      <div class="sign">
+        <div>发起人签字：<span></span></div>
+        <div>审核人签字：<span></span></div>
+        <div>质控人签字：<span></span></div>
+        <div>科室接收人签字：<span></span></div>
+        <div>日期：<span></span></div>
+      </div>
+    </div>
+    <div class="ft">
+      <span>打印时间：${escHtml(printNow())}</span>
+      <span>打印人：${escHtml(currentStaffName())}</span>
+    </div>
+  </div>
+  <script>
+    window.onload = function () {
+      window.focus();
+      window.print();
+    };
+  <\/script>
+</body>
+</html>`
+  const win = window.open('', '_blank', 'width=900,height=700')
+  if (!win) {
+    ElMessage.warning('浏览器拦截了打印窗口，请允许弹窗后重试')
+    return
+  }
+  win.document.write(html)
+  win.document.close()
 }
 
 onMounted(async () => {
@@ -1114,5 +1356,117 @@ onActivated(() => {
 .recall-notify-method {
   margin-top: 10px;
   color: #334155;
+}
+.recall-dispose-main {
+  overflow: auto;
+  gap: 8px;
+  padding: 2px;
+}
+.recall-dispose-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.recall-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.recall-status-pill.is-processing { background: #3b82f6; }
+.recall-status-pill.is-closed { background: #10b981; }
+.recall-section--mint {
+  border-color: #d7e8e4;
+}
+.recall-section-hd--mint {
+  background: #e7f5f2;
+  color: #1f6f68;
+}
+.recall-section--table {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+}
+.recall-head-grid,
+.recall-result-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 16px;
+  padding: 12px 16px 14px;
+}
+.recall-head-item,
+.recall-result-grid > div {
+  min-width: 0;
+  color: #4b5563;
+  font-size: 13px;
+}
+.recall-head-item b,
+.recall-result-grid b {
+  margin-left: 6px;
+  color: #1f2a37;
+  font-weight: 700;
+}
+.recall-result-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 1.4fr;
+}
+.recall-scan-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 0;
+}
+.recall-scan-bar :deep(.el-input) {
+  width: 260px;
+}
+.recall-dispose-table-wrap {
+  flex: 1;
+  min-height: 140px;
+  padding: 8px 8px 10px;
+}
+.item-status.is-pending { color: #f59e0b; font-weight: 700; }
+.item-status.is-isolated { color: #10b981; font-weight: 700; }
+.recall-timeline {
+  padding: 12px 16px 14px 20px;
+}
+.recall-timeline-empty {
+  color: #94a3b8;
+  font-size: 13px;
+}
+.recall-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 168px 90px 90px 1fr;
+  gap: 8px;
+  padding: 0 0 14px 16px;
+  color: #334155;
+  font-size: 13px;
+}
+.recall-timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 12px;
+  bottom: 0;
+  width: 1px;
+  background: #99d5cc;
+}
+.recall-timeline-dot {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #14b8a6;
+}
+.add-dialog-ft--end {
+  justify-content: flex-end;
 }
 </style>

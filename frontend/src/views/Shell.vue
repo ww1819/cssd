@@ -552,7 +552,25 @@ const allMenus = [
       }
     ]
   },
-  { path: '/cost', label: '成本核算管理', icon: Coin, authId: 'cost' },
+  {
+    path: '/cost',
+    label: '成本核算管理',
+    icon: Coin,
+    authId: 'cost',
+    groups: [
+      {
+        title: '成本核算管理',
+        icon: Coin,
+        authId: 'cost',
+        items: [
+          { label: '包成本测算', path: '/cost/pack', authId: 'cost-pack' },
+          { label: '科室计费明细', path: '/cost/charge', authId: 'cost-charge' },
+          { label: '工作量统计', path: '/cost/workload', authId: 'cost-workload' },
+          { label: '成本核算报表', path: '/cost/report', authId: 'cost-report' }
+        ]
+      }
+    ]
+  },
   { path: '/report', label: '报表统计管理', icon: DataAnalysis, authId: 'report' },
   { path: '/trace', label: '追溯查询', icon: Search, authId: 'trace' },
   { path: '/alerts', label: '告警与召回', icon: Bell, authId: 'alerts' },
@@ -628,6 +646,12 @@ function readMenuAuthSet() {
       set.add('adverse-register')
       set.add('adverse-approve')
       set.add('adverse-ledger')
+    }
+    if (set.has('cost') || set.has('cost-pack') || set.has('cost-charge')) {
+      set.add('cost-pack')
+      set.add('cost-charge')
+      set.add('cost-workload')
+      set.add('cost-report')
     }
     const hasDeptMenu = set.has('dept-mgmt') || set.has('dept-recv') || set.has('clinical')
       || set.has('dept-apply-query')
@@ -745,6 +769,10 @@ const pathTitles = {
   '/adverse/approve': '质控审批',
   '/adverse/ledger': '不良事件台账',
   '/cost': '成本核算管理',
+  '/cost/pack': '包成本测算',
+  '/cost/charge': '科室计费明细',
+  '/cost/workload': '工作量统计',
+  '/cost/report': '成本核算报表',
   '/report': '报表统计管理',
   '/clinical': '物品申请',
   '/dept/apply-query': '领用查询',
