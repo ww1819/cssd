@@ -13,6 +13,8 @@ public class CssdStockCountBill extends BaseEntity {
     private String orgCode;
     private String billNo;
     private String billStatus;
+    /** warehouse=仓库盘点，dept=科室盘点 */
+    private String countKind;
     private String deptId;
     private String deptCode;
     private String deptName;

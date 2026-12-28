@@ -13,11 +13,11 @@
                 @keyup.enter="searchList"
               />
             </el-form-item>
-            <el-form-item :label="isSterCount ? '仓库' : '灭菌器'">
+            <el-form-item :label="isDeptCount ? '科室' : (isSterCount ? '仓库' : '灭菌器')">
               <el-input
                 v-model="query.deviceName"
                 clearable
-                :placeholder="isSterCount ? '仓库' : '灭菌器'"
+                :placeholder="isDeptCount ? '科室' : (isSterCount ? '仓库' : '灭菌器')"
                 class="search-ctl search-ctl--bill"
                 @keyup.enter="searchList"
               />
@@ -72,7 +72,7 @@
             border
             height="100%"
             class="detail-table"
-            :empty-text="isSterCount ? '暂无库存盘点单' : (isSterStore ? '暂无复核入库炉次' : (isMonitorReview ? '暂无待复核炉次' : '暂无灭菌登记'))"
+            :empty-text="isSterCount ? (isDeptCount ? '暂无科室盘点单' : '暂无库存盘点单') : (isSterStore ? '暂无复核入库炉次' : (isMonitorReview ? '暂无待复核炉次' : '暂无灭菌登记'))"
             row-key="id"
             :row-class-name="rowClassName"
             @selection-change="onSelectionChange"
@@ -81,8 +81,9 @@
             <el-table-column type="selection" width="48" align="center" header-align="center" fixed />
             <el-table-column type="index" label="序号" width="64" align="center" :index="itemIndex" fixed />
             <el-table-column v-if="isSterCount" prop="billNo" label="单号" min-width="160" sortable="custom" show-overflow-tooltip />
-            <el-table-column v-if="isSterCount" prop="warehouseName" label="仓库" min-width="120" sortable="custom" show-overflow-tooltip />
-            <el-table-column v-if="isSterCount" prop="deptName" label="盘点科室" min-width="120" show-overflow-tooltip />
+            <el-table-column v-if="isSterCount && !isDeptCount" prop="warehouseName" label="仓库" min-width="120" sortable="custom" show-overflow-tooltip />
+            <el-table-column v-if="isDeptCount" prop="deptName" label="科室" min-width="120" sortable="custom" show-overflow-tooltip />
+            <el-table-column v-if="isSterCount && !isDeptCount" prop="deptName" label="盘点科室" min-width="120" show-overflow-tooltip />
             <el-table-column v-if="isSterCount" label="盘点状态" min-width="110" align="center">
               <template #default="{ row }">
                 <el-tag size="small" effect="light" :class="'ster-status-tag ster-status-tag--' + row.taskTone">
@@ -695,13 +696,13 @@
               <el-form-item label="单号">
                 <el-input v-model="countForm.billNo" disabled class="add-field add-field--bill" />
               </el-form-item>
-              <el-form-item label="仓库">
+              <el-form-item v-if="!isDeptCount" label="仓库">
                 <el-select v-model="countForm.warehouseId" filterable clearable placeholder="请选择仓库" class="add-field add-field--dept add-field--emph" :disabled="countViewOnly">
                   <el-option v-for="w in countWarehouses" :key="w.id" :label="w.warehouseName || w.warehouseCode" :value="w.id" />
                 </el-select>
               </el-form-item>
-              <el-form-item label="盘点科室">
-                <el-select v-model="countForm.deptId" filterable clearable placeholder="请选择科室" class="add-field add-field--dept add-field--emph" :disabled="countViewOnly">
+              <el-form-item :label="isDeptCount ? '科室' : '盘点科室'">
+                <el-select v-model="countForm.deptId" filterable :clearable="!isDeptCount" placeholder="请选择科室" class="add-field add-field--dept add-field--emph" :disabled="countViewOnly">
                   <el-option v-for="d in countDepts" :key="d.id" :label="d.deptName" :value="d.id" />
                 </el-select>
               </el-form-item>
@@ -863,7 +864,7 @@
             <el-table-column prop="barcode" label="包条码" min-width="140" show-overflow-tooltip />
             <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
             <el-table-column prop="templateName" label="包名称" min-width="130" show-overflow-tooltip />
-            <el-table-column prop="ownerDeptName" label="科室" min-width="110" show-overflow-tooltip />
+            <el-table-column :prop="isDeptCount ? 'locDeptName' : 'ownerDeptName'" label="科室" min-width="110" show-overflow-tooltip />
           </el-table>
         </div>
         <template #footer>
@@ -926,7 +927,8 @@ import http from '../api'
 const route = useRoute()
 const isMonitorReview = computed(() => route.path === '/ster-review' || route.meta?.sterReview === true)
 const isSterStore = computed(() => route.path === '/ster-store' || route.meta?.sterStore === true)
-const isSterCount = computed(() => route.path === '/ster-count' || route.meta?.sterCount === true)
+const isSterCount = computed(() => route.path === '/ster-count' || route.path === '/dept/count' || route.meta?.sterCount === true)
+const isDeptCount = computed(() => route.path === '/dept/count' || route.meta?.deptCount === true)
 
 const storeVisible = ref(false)
 const storeRow = ref(null)
@@ -1101,6 +1103,9 @@ const filteredList = computed(() => {
   const device = String(q.deviceName || '').trim().toLowerCase()
   if (device) {
     rows = rows.filter((r) => {
+      if (isDeptCount.value) {
+        return String(r.deptName || r.deptCode || '').toLowerCase().includes(device)
+      }
       if (isSterCount.value) {
         return String(r.warehouseName || r.warehouseCode || '').toLowerCase().includes(device)
       }
@@ -1746,7 +1751,9 @@ async function exportCountBill(row) {
     const items = Array.isArray(res?.data?.items) ? res.data.items : []
     const header = ['加急', '感染', '包编码', '包名称', '库存数量', '盘点数量', '包类别', '科室', '包条码']
     const aoa = [
-      ['单号', bill.billNo || row.billNo || '', '仓库', bill.warehouseName || row.warehouseName || '', '盘点科室', bill.deptName || row.deptName || ''],
+      isDeptCount.value
+        ? ['单号', bill.billNo || row.billNo || '', '科室', bill.deptName || row.deptName || '', '', '']
+        : ['单号', bill.billNo || row.billNo || '', '仓库', bill.warehouseName || row.warehouseName || '', '盘点科室', bill.deptName || row.deptName || ''],
       ['盘点状态', isCountedBill(bill) ? '已审核' : '未审核', '数量', items.length, '已盘点', items.filter((item) => Number(item?.countQty) > 0).length, '未盘点', items.filter((item) => !(Number(item?.countQty) > 0)).length],
       [],
       header,
@@ -1779,7 +1786,7 @@ async function reload() {
   listLoading.value = true
   try {
     if (isSterCount.value) {
-      const res = await http.get('/stock-count', { params: { page: 1, size: 200 } })
+      const res = await http.get('/stock-count', { params: { page: 1, size: 200, kind: isDeptCount.value ? 'dept' : 'warehouse' } })
       const rows = (res?.data?.records || []).map(mapCountBill)
       await fillCountBillStats(rows)
       list.value = rows
@@ -1803,7 +1810,7 @@ async function reload() {
     list.value = rows
   } catch (e) {
     list.value = []
-    ElMessage.error(e?.message || (isSterCount.value ? '库存盘点加载失败' : '灭菌登记加载失败'))
+    ElMessage.error(e?.message || (isDeptCount.value ? '科室盘点加载失败' : (isSterCount.value ? '库存盘点加载失败' : '灭菌登记加载失败')))
   } finally {
     listLoading.value = false
   }
@@ -2805,13 +2812,24 @@ async function appendCountPack(inst) {
     return
   }
   const status = String(inst.status || '')
-  if (status !== 'stored' && status !== 'released') {
-    ElMessage.warning('仅在库包可盘点')
-    return
-  }
-  if (countForm.value.warehouseId && inst.warehouseId && inst.warehouseId !== countForm.value.warehouseId) {
-    ElMessage.warning('只能盘点当前仓库的库存包')
-    return
+  if (isDeptCount.value) {
+    if (status !== 'received' || !inst.locDeptId) {
+      ElMessage.warning('仅科室二级库在库包可盘点')
+      return
+    }
+    if (countForm.value.deptId && inst.locDeptId !== countForm.value.deptId) {
+      ElMessage.warning('只能盘点当前科室的库存包')
+      return
+    }
+  } else {
+    if (status !== 'stored' && status !== 'released') {
+      ElMessage.warning('仅在库包可盘点')
+      return
+    }
+    if (countForm.value.warehouseId && inst.warehouseId && inst.warehouseId !== countForm.value.warehouseId) {
+      ElMessage.warning('只能盘点当前仓库的库存包')
+      return
+    }
   }
   const pack = {
     id: inst.id,
@@ -2822,13 +2840,17 @@ async function appendCountPack(inst) {
     countQty: 0,
     counted: false,
     category: formatCountPackCategory(inst.packCategory),
-    dept: inst.ownerDeptName || inst.locDeptName || '',
+    dept: isDeptCount.value ? (inst.locDeptName || inst.ownerDeptName || '') : (inst.ownerDeptName || inst.locDeptName || ''),
     urgent: Number(inst.urgentFlag) === 1,
     infect: false,
     products: await loadCountPackProducts(inst.id)
   }
   countPacks.value = [...countPacks.value, pack]
-  if (inst.ownerDeptId && !countForm.value.deptId) countForm.value.deptId = inst.ownerDeptId
+  if (isDeptCount.value) {
+    if (inst.locDeptId && !countForm.value.deptId) countForm.value.deptId = inst.locDeptId
+  } else if (inst.ownerDeptId && !countForm.value.deptId) {
+    countForm.value.deptId = inst.ownerDeptId
+  }
   selectCountPack(pack.id)
   syncCountQty()
 }
@@ -2886,25 +2908,56 @@ async function loadWarehouseStock(warehouseId) {
   return rows.filter((row) => !warehouseId || !row.warehouseId || row.warehouseId === warehouseId)
 }
 
+async function loadDeptStock(deptId) {
+  let rows = []
+  try {
+    rows = (await http.get('/dept/stock'))?.data || []
+  } catch {
+    let pageNo = 1
+    while (pageNo <= 20) {
+      const res = await http.get('/instances', { params: { page: pageNo, size: 200, status: 'received' } })
+      const rec = res?.data?.records || []
+      rows.push(...rec)
+      if (rec.length < 200) break
+      pageNo += 1
+    }
+  }
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (String(row?.status || '') !== 'received' || !row?.locDeptId) return false
+    return !deptId || row.locDeptId === deptId
+  })
+}
+
 async function initCountStock() {
-  if (!countForm.value.warehouseId) {
+  if (isDeptCount.value) {
+    if (!countForm.value.deptId) {
+      ElMessage.warning('请先选择科室')
+      return
+    }
+  } else if (!countForm.value.warehouseId) {
     ElMessage.warning('请先选择仓库')
     return
   }
   if ((countPacks.value || []).length) {
     try {
-      await ElMessageBox.confirm('盘点初始化将重新载入该仓库全部库存，是否继续？', '盘点初始化', {
-        type: 'warning',
-        confirmButtonText: '确定',
-        cancelButtonText: '取消'
-      })
+      await ElMessageBox.confirm(
+        isDeptCount.value ? '盘点初始化将重新载入该科室全部库存，是否继续？' : '盘点初始化将重新载入该仓库全部库存，是否继续？',
+        '盘点初始化',
+        {
+          type: 'warning',
+          confirmButtonText: '确定',
+          cancelButtonText: '取消'
+        }
+      )
     } catch {
       return
     }
   }
   countInitLoading.value = true
   try {
-    const stock = await loadWarehouseStock(countForm.value.warehouseId)
+    const stock = isDeptCount.value
+      ? await loadDeptStock(countForm.value.deptId)
+      : await loadWarehouseStock(countForm.value.warehouseId)
     const packs = stock.filter((inst) => inst?.id).map((inst) => ({
       id: inst.id,
       barcode: inst.barcode || '',
@@ -2914,7 +2967,7 @@ async function initCountStock() {
       countQty: 0,
       counted: false,
       category: formatCountPackCategory(inst.packCategory),
-      dept: inst.ownerDeptName || inst.locDeptName || '',
+      dept: isDeptCount.value ? (inst.locDeptName || inst.ownerDeptName || '') : (inst.ownerDeptName || inst.locDeptName || ''),
       urgent: Number(inst.urgentFlag) === 1,
       infect: false,
       products: null
@@ -2924,7 +2977,7 @@ async function initCountStock() {
     if (packs[0]?.id) await selectCountPack(packs[0].id)
     syncCountQty()
     layoutCountTables()
-    if (!packs.length) ElMessage.warning('该仓库暂无库存')
+    if (!packs.length) ElMessage.warning(isDeptCount.value ? '该科室暂无库存' : '该仓库暂无库存')
     else ElMessage.success(`已载入 ${packs.length} 个库存包`)
   } catch (e) {
     ElMessage.error(e?.message || '盘点初始化失败')
@@ -2934,20 +2987,32 @@ async function initCountStock() {
 }
 
 async function openCountPackPicker() {
+  if (isDeptCount.value && !countForm.value.deptId) {
+    ElMessage.warning('请先选择科室')
+    return
+  }
   countPickerVisible.value = true
   countPickerLoading.value = true
   countPickerSelected.value = []
   try {
-    const warehouseId = countForm.value.warehouseId || undefined
-    const [storedRes, releasedRes] = await Promise.all([
-      http.get('/instances', { params: { page: 1, size: 200, status: 'stored', warehouseId } }),
-      http.get('/instances', { params: { page: 1, size: 200, status: 'released', warehouseId } })
-    ])
     const linked = new Set((countPacks.value || []).map((x) => x.id))
     const seen = new Set()
-    countPickerRows.value = [...(storedRes?.data?.records || []), ...(releasedRes?.data?.records || [])].filter((row) => {
+    let rows = []
+    if (isDeptCount.value) {
+      rows = await loadDeptStock(countForm.value.deptId)
+    } else {
+      const warehouseId = countForm.value.warehouseId || undefined
+      const [storedRes, releasedRes] = await Promise.all([
+        http.get('/instances', { params: { page: 1, size: 200, status: 'stored', warehouseId } }),
+        http.get('/instances', { params: { page: 1, size: 200, status: 'released', warehouseId } })
+      ])
+      rows = [...(storedRes?.data?.records || []), ...(releasedRes?.data?.records || [])].filter((row) => {
+        if (warehouseId && row.warehouseId && row.warehouseId !== warehouseId) return false
+        return true
+      })
+    }
+    countPickerRows.value = rows.filter((row) => {
       if (!row?.id || seen.has(row.id) || linked.has(row.id)) return false
-      if (warehouseId && row.warehouseId && row.warehouseId !== warehouseId) return false
       seen.add(row.id)
       return true
     })
@@ -2971,7 +3036,12 @@ async function confirmCountPicker() {
 }
 
 async function saveCountBill() {
-  if (!countForm.value.warehouseId) {
+  if (isDeptCount.value) {
+    if (!countForm.value.deptId) {
+      ElMessage.warning('请选择科室')
+      return
+    }
+  } else if (!countForm.value.warehouseId) {
     ElMessage.warning('请选择仓库')
     return
   }
@@ -2980,7 +3050,8 @@ async function saveCountBill() {
     await http.post('/stock-count', {
       id: countEditId.value || undefined,
       billNo: countForm.value.billNo,
-      warehouseId: countForm.value.warehouseId,
+      countKind: isDeptCount.value ? 'dept' : 'warehouse',
+      warehouseId: isDeptCount.value ? undefined : countForm.value.warehouseId,
       deptId: countForm.value.deptId,
       senderId: countForm.value.senderId,
       receiverId: countForm.value.receiverId,

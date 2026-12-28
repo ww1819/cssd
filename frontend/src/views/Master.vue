@@ -3315,20 +3315,58 @@ const authMenuTreeFull = [
         children: [
           { id: 'ster-store', label: '复核入库' },
           { id: 'bypass', label: '库存查询' },
+          { id: 'return-approve', label: '退库审批' },
           { id: 'ster-count', label: '库存盘点' }
         ]
       },
-      { id: 'ster', label: '发放申请' }
+      {
+        id: 'ster-dist',
+        label: '发放管理',
+        children: [
+          { id: 'ster', label: '发放登记' },
+          { id: 'dept-replenish', label: '科室补货申请' }
+        ]
+      }
     ]
   },
   {
     id: 'dept-mgmt',
     label: '科室管理',
     children: [
-      { id: 'clinical', label: '物品申请' },
-      { id: 'dept-apply-query', label: '查询申请' },
-      { id: 'dept-patient', label: '病人查询' },
-      { id: 'dept-instrument-track', label: '器械追踪' }
+      {
+        id: 'dept-recv',
+        label: '科室领用',
+        children: [
+          { id: 'clinical', label: '物品申请' },
+          { id: 'dept-apply-query', label: '查询申请' }
+        ]
+      },
+      {
+        id: 'dept-wh',
+        label: '二级库',
+        children: [
+          { id: 'dept-receive', label: '签收确认' },
+          { id: 'dept-stock', label: '库存查询' },
+          { id: 'dept-return', label: '退库申请' },
+          { id: 'dept-count', label: '科室盘点' }
+        ]
+      },
+      {
+        id: 'dept-use',
+        label: '科室使用',
+        children: [
+          { id: 'dept-use-sign', label: '使用登记' },
+          { id: 'dept-use-trace', label: '使用追溯' }
+        ]
+      },
+      {
+        id: 'dept-use-report',
+        label: '科室使用报表',
+        children: [
+          { id: 'dept-use-stat-report', label: '科室使用统计报表' },
+          { id: 'dept-recv-report', label: '科室领用报表' }
+        ]
+      }
     ]
   },
   {
@@ -3381,9 +3419,30 @@ function filterAuthMenuTree(nodes, allowedKeys) {
   if (allowed.has('pack')) allowed.add('pack-qc')
   if (allowed.has('pack') || allowed.has('ster') || allowed.has('ster-mgmt')) allowed.add('ster-workbench')
   if (allowed.has('ster-workbench') || allowed.has('ster-mgmt')) allowed.add('ster-review')
-  if (allowed.has('bypass') || allowed.has('ster-store') || allowed.has('ster-count')) allowed.add('warehouse-mgmt')
+  if (allowed.has('bypass') || allowed.has('ster-store') || allowed.has('return-approve') || allowed.has('ster-count')) allowed.add('warehouse-mgmt')
   if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('ster-store')
+  if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('return-approve')
   if (allowed.has('bypass') || allowed.has('warehouse-mgmt')) allowed.add('ster-count')
+  if (allowed.has('ster')) allowed.add('dept-replenish')
+  if (allowed.has('ster') || allowed.has('dept-replenish')) allowed.add('ster-dist')
+  const hasDeptMenu = allowed.has('dept-mgmt') || allowed.has('dept-recv') || allowed.has('clinical')
+    || allowed.has('dept-apply-query')
+    || allowed.has('dept-item-apply')
+  if (hasDeptMenu) {
+    allowed.add('dept-mgmt')
+    allowed.add('dept-recv')
+    allowed.add('dept-wh')
+    allowed.add('dept-receive')
+    allowed.add('dept-stock')
+    allowed.add('dept-return')
+    allowed.add('dept-count')
+    allowed.add('dept-use')
+    allowed.add('dept-use-sign')
+    allowed.add('dept-use-trace')
+    allowed.add('dept-use-report')
+    allowed.add('dept-use-stat-report')
+    allowed.add('dept-recv-report')
+  }
   const walk = (list) => {
     const out = []
     for (const n of list || []) {

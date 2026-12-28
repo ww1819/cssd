@@ -319,7 +319,66 @@ public class FlowController {
             w.and(x -> x.like("barcode", q.getKeyword()).or().like("template_name", q.getKeyword())
                     .or().like("template_code", q.getKeyword()));
         }
+        repairConfirmedWarehouseStock();
         return ApiResult.ok(instanceMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
+    }
+
+    @GetMapping("/dept/stock")
+    public ApiResult<?> deptStock() {
+        repairConfirmedWarehouseStock();
+        return ApiResult.ok(distUseService.deptStockPacks());
+    }
+
+    @GetMapping("/dept/receive")
+    public ApiResult<?> deptPendingReceive() {
+        repairConfirmedWarehouseStock();
+        return ApiResult.ok(distUseService.deptPendingReceiveRows());
+    }
+
+    @PostMapping("/dept/receive")
+    public ApiResult<?> deptReceive(@RequestBody Map<String, Object> body) {
+        Object raw = body == null ? null : body.get("instanceIds");
+        List<String> ids = new java.util.ArrayList<>();
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null && !String.valueOf(item).isBlank()) {
+                    ids.add(String.valueOf(item));
+                }
+            }
+        }
+        return ApiResult.ok(distUseService.receiveDeptPacks(ids));
+    }
+
+    @GetMapping("/dept/use-trace")
+    public ApiResult<?> deptUseTrace() {
+        repairConfirmedWarehouseStock();
+        return ApiResult.ok(distUseService.deptUseTraceRows());
+    }
+
+    @GetMapping("/dept/use-reg")
+    public ApiResult<?> deptUseRegList() {
+        repairConfirmedWarehouseStock();
+        return ApiResult.ok(distUseService.deptUseRegList());
+    }
+
+    @GetMapping("/dept/use-reg/{id}")
+    public ApiResult<?> deptUseRegDetail(@PathVariable String id) {
+        return ApiResult.ok(distUseService.deptUseRegDetail(id));
+    }
+
+    @PostMapping("/dept/use-reg/{id}/scan")
+    public ApiResult<?> deptUseRegScan(@PathVariable String id, @RequestBody Map<String, String> body) {
+        return ApiResult.ok(distUseService.scanUseReg(id, body == null ? null : body.get("barcode")));
+    }
+
+    @PostMapping("/dept/use-reg/{id}/confirm")
+    public ApiResult<?> deptUseRegConfirm(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        return ApiResult.ok(distUseService.confirmUseReg(id, body));
+    }
+
+    @PostMapping("/dept/use-reg/{id}/cancel")
+    public ApiResult<?> deptUseRegCancel(@PathVariable String id) {
+        return ApiResult.ok(distUseService.cancelUseReg(id));
     }
 
     @PostMapping("/ster")
@@ -475,6 +534,39 @@ public class FlowController {
         return ApiResult.ok(distUseService.submitDraftApply(id));
     }
 
+    @PostMapping("/apply/{id}/void")
+    public ApiResult<?> voidApply(@PathVariable String id) {
+        return ApiResult.ok(distUseService.voidSubmittedApply(id));
+    }
+
+    @PostMapping("/apply/{id}/surgery-cancel")
+    public ApiResult<?> markApplySurgeryCancel(@PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
+        boolean cancel = body == null || body.get("cancel") == null || Boolean.TRUE.equals(body.get("cancel"))
+                || "1".equals(String.valueOf(body.get("cancel")))
+                || "true".equalsIgnoreCase(String.valueOf(body.get("cancel")));
+        if (body != null && body.get("cancel") != null
+                && (Boolean.FALSE.equals(body.get("cancel"))
+                || "0".equals(String.valueOf(body.get("cancel")))
+                || "false".equalsIgnoreCase(String.valueOf(body.get("cancel"))))) {
+            cancel = false;
+        }
+        return ApiResult.ok(distUseService.markSurgeryCancel(id, cancel));
+    }
+
+    @PostMapping("/apply/{id}/urgent")
+    public ApiResult<?> markApplyUrgent(@PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
+        boolean urgent = body == null || body.get("urgent") == null || Boolean.TRUE.equals(body.get("urgent"))
+                || "1".equals(String.valueOf(body.get("urgent")))
+                || "true".equalsIgnoreCase(String.valueOf(body.get("urgent")));
+        if (body != null && body.get("urgent") != null
+                && (Boolean.FALSE.equals(body.get("urgent"))
+                || "0".equals(String.valueOf(body.get("urgent")))
+                || "false".equalsIgnoreCase(String.valueOf(body.get("urgent"))))) {
+            urgent = false;
+        }
+        return ApiResult.ok(distUseService.markUrgent(id, urgent));
+    }
+
     @DeleteMapping("/apply/{id}")
     public ApiResult<?> deleteApply(@PathVariable String id) {
         distUseService.deleteDraftApply(id);
@@ -493,6 +585,7 @@ public class FlowController {
         orgScope.applyListFilter(w);
         Page<CssdApplyBill> page = applyBillMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w);
         distUseService.fillMissingFormNos(page.getRecords());
+        repairConfirmedWarehouseStock();
         return ApiResult.ok(page);
     }
 
@@ -500,10 +593,23 @@ public class FlowController {
     public ApiResult<?> applyItems(@PathVariable String id) {
         CssdApplyBill bill = applyBillMapper.selectById(id);
         if (bill == null) {
-            throw new com.cssd.common.BizException(404, "发放申请不存在");
+            throw new com.cssd.common.BizException(404, "发放登记不存在");
         }
         orgScope.requireAccess(bill.getOrgId());
         return ApiResult.ok(applyItemMapper.selectList(new QueryWrapper<CssdApplyItem>().eq("bill_id", id).orderByAsc("line_no")));
+    }
+
+    @GetMapping("/apply/{id}/issued")
+    public ApiResult<?> applyIssued(@PathVariable String id) {
+        CssdApplyBill bill = applyBillMapper.selectById(id);
+        if (bill != null) {
+            try {
+                distUseService.repairConfirmedWarehouseApply(bill);
+            } catch (RuntimeException ignored) {
+                // print can still fall back when stock cannot be issued
+            }
+        }
+        return ApiResult.ok(distUseService.issuedPacks(id));
     }
 
     @PostMapping("/dist")
@@ -623,5 +729,20 @@ public class FlowController {
     @PostMapping("/demo/run-closed-loop")
     public ApiResult<?> demo() {
         return ApiResult.ok(demoClosedLoopService.run());
+    }
+
+    private void repairConfirmedWarehouseStock() {
+        QueryWrapper<CssdApplyBill> w = new QueryWrapper<CssdApplyBill>()
+                .in("bill_status", "submitted", "partial", "closed")
+                .isNotNull("warehouse_id")
+                .ne("warehouse_id", "");
+        orgScope.applyListFilter(w);
+        for (CssdApplyBill bill : applyBillMapper.selectList(w)) {
+            try {
+                distUseService.repairConfirmedWarehouseApply(bill);
+            } catch (RuntimeException ignored) {
+                // keep query readable when historical stock cannot be issued
+            }
+        }
     }
 }

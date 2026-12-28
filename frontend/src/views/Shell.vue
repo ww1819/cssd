@@ -375,12 +375,18 @@ const washTitles = {
 
 const tabDefaults = { '/md': 'org', '/recycle': 'regular', '/wash': 'register' }
 
-const supplyPaths = ['/recycle', '/wash', '/pack', '/pack-qc', '/ster-workbench', '/ster-review', '/ster', '/dist-apply', '/ster-store', '/bypass', '/ster-count']
+const supplyPaths = ['/recycle', '/wash', '/pack', '/pack-qc', '/ster-workbench', '/ster-review', '/ster', '/dist-apply', '/dept-replenish', '/ster-store', '/bypass', '/return-approve', '/ster-count']
 const deptPaths = [
   '/clinical',
   '/dept/apply-query',
-  '/dept/patient',
-  '/dept/instrument-track'
+  '/dept/receive',
+  '/dept/stock',
+  '/dept/return',
+  '/dept/count',
+  '/dept/use-sign',
+  '/dept/use-trace',
+  '/dept/use-stat-report',
+  '/dept/recv-report'
 ]
 
 const allMenus = [
@@ -440,6 +446,7 @@ const allMenus = [
         items: [
           { label: '复核入库', path: '/ster-store', authId: 'ster-store' },
           { label: '库存查询', path: '/bypass', authId: 'bypass' },
+          { label: '退库审批', path: '/return-approve', authId: 'return-approve' },
           { label: '库存盘点', path: '/ster-count', authId: 'ster-count' }
         ]
       },
@@ -447,7 +454,10 @@ const allMenus = [
         title: '发放管理',
         icon: CircleCheck,
         authId: 'ster',
-        items: [{ label: '发放申请', path: '/dist-apply', authId: 'ster' }]
+        items: [
+          { label: '发放登记', path: '/dist-apply', authId: 'ster' },
+          { label: '科室补货申请', path: '/dept-replenish', authId: 'dept-replenish' }
+        ]
       }
     ]
   },
@@ -458,13 +468,41 @@ const allMenus = [
     authId: 'dept-mgmt',
     groups: [
       {
-        title: '科室业务',
+        title: '科室领用',
         icon: OfficeBuilding,
+        authId: 'dept-recv',
         items: [
           { label: '物品申请', path: '/clinical', authId: 'clinical' },
-          { label: '查询申请', path: '/dept/apply-query', authId: 'dept-apply-query' },
-          { label: '病人查询', path: '/dept/patient', authId: 'dept-patient' },
-          { label: '器械追踪', path: '/dept/instrument-track', authId: 'dept-instrument-track' }
+          { label: '查询申请', path: '/dept/apply-query', authId: 'dept-apply-query' }
+        ]
+      },
+      {
+        title: '二级库',
+        icon: FirstAidKit,
+        authId: 'dept-wh',
+        items: [
+          { label: '签收确认', path: '/dept/receive', authId: 'dept-receive' },
+          { label: '库存查询', path: '/dept/stock', authId: 'dept-stock' },
+          { label: '退库申请', path: '/dept/return', authId: 'dept-return' },
+          { label: '科室盘点', path: '/dept/count', authId: 'dept-count' }
+        ]
+      },
+      {
+        title: '科室使用',
+        icon: Search,
+        authId: 'dept-use',
+        items: [
+          { label: '使用登记', path: '/dept/use-sign', authId: 'dept-use-sign' },
+          { label: '使用追溯', path: '/dept/use-trace', authId: 'dept-use-trace' }
+        ]
+      },
+      {
+        title: '科室使用报表',
+        icon: DataAnalysis,
+        authId: 'dept-use-report',
+        items: [
+          { label: '科室使用统计报表', path: '/dept/use-stat-report', authId: 'dept-use-stat-report' },
+          { label: '科室领用报表', path: '/dept/recv-report', authId: 'dept-recv-report' }
         ]
       }
     ]
@@ -554,8 +592,28 @@ function readMenuAuthSet() {
     if (set.has('pack') || set.has('ster') || set.has('ster-mgmt')) set.add('ster-workbench')
     if (set.has('ster-workbench') || set.has('ster-mgmt')) set.add('ster-review')
     if (set.has('bypass') || set.has('warehouse-mgmt')) set.add('ster-store')
+    if (set.has('bypass') || set.has('warehouse-mgmt')) set.add('return-approve')
     if (set.has('bypass') || set.has('warehouse-mgmt')) set.add('ster-count')
     if (set.has('dept-item-apply')) set.add('clinical')
+    if (set.has('ster')) set.add('dept-replenish')
+    const hasDeptMenu = set.has('dept-mgmt') || set.has('dept-recv') || set.has('clinical')
+      || set.has('dept-apply-query')
+      || set.has('dept-item-apply')
+    if (hasDeptMenu) {
+      set.add('dept-mgmt')
+      set.add('dept-recv')
+      set.add('dept-wh')
+      set.add('dept-receive')
+      set.add('dept-stock')
+      set.add('dept-return')
+      set.add('dept-count')
+      set.add('dept-use')
+      set.add('dept-use-sign')
+      set.add('dept-use-trace')
+      set.add('dept-use-report')
+      set.add('dept-use-stat-report')
+      set.add('dept-recv-report')
+    }
     return set
   } catch {
     return null
@@ -641,17 +699,25 @@ const pathTitles = {
   '/ster-review': '监测复核',
   '/ster-store': '复核入库',
   '/ster-count': '库存盘点',
-  '/ster': '发放申请',
-  '/dist-apply': '发放申请',
+  '/ster': '发放登记',
+  '/dist-apply': '发放登记',
+  '/dept-replenish': '科室补货申请',
   '/dist': '入库发放',
   '/adverse': '不良事件处理',
   '/cost': '成本核算管理',
   '/report': '报表统计管理',
   '/clinical': '物品申请',
   '/dept/apply-query': '查询申请',
-  '/dept/patient': '病人查询',
-  '/dept/instrument-track': '器械追踪',
+  '/dept/receive': '签收确认',
+  '/dept/stock': '科室二级库库存查询',
+  '/dept/return': '退库申请',
+  '/dept/count': '科室盘点',
+  '/dept/use-sign': '使用登记',
+  '/dept/use-trace': '使用追溯',
+  '/dept/use-stat-report': '科室使用统计报表',
+  '/dept/recv-report': '科室领用报表',
   '/bypass': '库存查询',
+  '/return-approve': '退库审批',
   '/trace': '追溯查询',
   '/alerts': '告警与召回'
 }

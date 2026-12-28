@@ -9,6 +9,13 @@ import SterRegister from './views/SterRegister.vue'
 import Ster from './views/Ster.vue'
 import Dist from './views/Dist.vue'
 import DistApply from './views/DistApply.vue'
+import DeptReplenish from './views/DeptReplenish.vue'
+import DeptStock from './views/DeptStock.vue'
+import DeptReturn from './views/DeptReturn.vue'
+import ReturnApprove from './views/ReturnApprove.vue'
+import DeptReceive from './views/DeptReceive.vue'
+import DeptUseTrace from './views/DeptUseTrace.vue'
+import DeptUseReg from './views/DeptUseReg.vue'
 import Clinical from './views/Clinical.vue'
 import Trace from './views/Trace.vue'
 import Master from './views/Master.vue'
@@ -35,7 +42,8 @@ const router = createRouter({
         { path: 'ster-store', component: SterRegister, meta: { sterStore: true, title: '复核入库' } },
         { path: 'ster-count', component: SterRegister, meta: { sterCount: true, title: '库存盘点' } },
         { path: 'ster', redirect: '/dist-apply' },
-        { path: 'dist-apply', component: DistApply, meta: { title: '发放申请' } },
+        { path: 'dist-apply', component: DistApply, meta: { title: '发放登记' } },
+        { path: 'dept-replenish', component: DeptReplenish, meta: { title: '科室补货申请' } },
         { path: 'dist', component: Dist },
         { path: 'adverse', component: Placeholder, meta: { title: '不良事件处理' } },
         { path: 'cost', component: Placeholder, meta: { title: '成本核算管理' } },
@@ -43,12 +51,21 @@ const router = createRouter({
         { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
         { path: 'dept/item-apply', redirect: '/clinical' },
         { path: 'dept/apply-query', component: Placeholder, meta: { title: '查询申请' } },
-        { path: 'dept/patient', component: Placeholder, meta: { title: '病人查询' } },
-        { path: 'dept/instrument-track', component: Placeholder, meta: { title: '器械追踪' } },
+        { path: 'dept/patient', redirect: '/clinical' },
+        { path: 'dept/instrument-track', redirect: '/clinical' },
+        { path: 'dept/receive', component: DeptReceive, meta: { title: '签收确认' } },
+        { path: 'dept/stock', component: DeptStock, meta: { title: '科室二级库库存查询' } },
+        { path: 'dept/return', component: DeptReturn, meta: { title: '退库申请' } },
+        { path: 'dept/count', component: SterRegister, meta: { sterCount: true, deptCount: true, title: '科室盘点' } },
+        { path: 'dept/use-sign', component: DeptUseReg, meta: { title: '使用登记' } },
+        { path: 'dept/use-trace', component: DeptUseTrace, meta: { title: '使用追溯' } },
+        { path: 'dept/use-stat-report', component: Placeholder, meta: { title: '科室使用统计报表' } },
+        { path: 'dept/recv-report', component: Placeholder, meta: { title: '科室领用报表' } },
         { path: 'trace', component: Trace },
         { path: 'md', component: Master },
         { path: 'alerts', component: Alerts },
-        { path: 'bypass', component: Bypass, meta: { title: '库存查询' } }
+        { path: 'bypass', component: Bypass, meta: { title: '库存查询' } },
+        { path: 'return-approve', component: ReturnApprove, meta: { title: '退库审批' } }
       ]
     }
   ]

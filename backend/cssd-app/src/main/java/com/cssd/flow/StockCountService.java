@@ -49,6 +49,12 @@ public class StockCountService {
     public Page<CssdStockCountBill> list(PageQuery q) {
         QueryWrapper<CssdStockCountBill> w = new QueryWrapper<CssdStockCountBill>().orderByDesc("created_at");
         orgScope.applyListFilter(w);
+        String kind = q == null ? null : q.getKind();
+        if ("dept".equals(kind)) {
+            w.eq("count_kind", "dept");
+        } else {
+            w.and(x -> x.eq("count_kind", "warehouse").or().isNull("count_kind").or().eq("count_kind", ""));
+        }
         long page = q.getPage() < 1 ? 1 : q.getPage();
         long size = q.getSize() < 1 ? 20 : q.getSize();
         Page<CssdStockCountBill> result = billMapper.selectPage(new Page<>(page, size), w);
@@ -161,7 +167,17 @@ public class StockCountService {
             }
             support.requireOrg(inst.getOrgId());
             String status = inst.getStatus() == null ? "" : inst.getStatus();
-            if (!"stored".equals(status) && !"released".equals(status)) {
+            boolean deptCount = "dept".equals(bill.getCountKind());
+            if (deptCount) {
+                if (!"received".equals(status)) {
+                    continue;
+                }
+                if (bill.getDeptId() != null && !bill.getDeptId().isBlank()
+                        && inst.getLocDeptId() != null && !inst.getLocDeptId().isBlank()
+                        && !bill.getDeptId().equals(inst.getLocDeptId())) {
+                    continue;
+                }
+            } else if (!"stored".equals(status) && !"released".equals(status)) {
                 continue;
             }
             inst.setIsolateFlag(1);
@@ -212,6 +228,11 @@ public class StockCountService {
             if ("counted".equals(bill.getBillStatus()) || "submitted".equals(bill.getBillStatus())) {
                 throw new BizException("已审核盘点单不可修改");
             }
+            String incomingKind = str(body.get("countKind"));
+            if (incomingKind != null && !incomingKind.isBlank()
+                    && !normalizeKind(bill.getCountKind()).equals(normalizeKind(incomingKind))) {
+                throw new BizException("盘点类型不可修改");
+            }
             orgId = bill.getOrgId();
         } else {
             orgId = support.writeOrgId(user.getOrgId());
@@ -221,14 +242,28 @@ public class StockCountService {
             bill.setOrgCode(support.orgCodeOf(orgId));
             String billNo = str(body.get("billNo"));
             bill.setBillNo(billNo == null || billNo.isBlank() ? nextBillNo() : billNo.trim());
+            bill.setCountKind(normalizeKind(str(body.get("countKind"))));
             Long dup = billMapper.selectCount(new LambdaQueryWrapper<CssdStockCountBill>()
                     .eq(CssdStockCountBill::getBillNo, bill.getBillNo()));
             if (dup != null && dup > 0) {
                 throw new BizException("盘点单号已存在");
             }
         }
-        fillWarehouse(bill, str(body.get("warehouseId")));
-        fillDept(bill, str(body.get("deptId")), updating);
+        boolean deptCount = "dept".equals(normalizeKind(bill.getCountKind() == null ? str(body.get("countKind")) : bill.getCountKind()));
+        bill.setCountKind(deptCount ? "dept" : "warehouse");
+        if (deptCount) {
+            String deptId = str(body.get("deptId"));
+            if (deptId == null || deptId.isBlank()) {
+                throw new BizException("请选择科室");
+            }
+            fillDept(bill, deptId, updating);
+            bill.setWarehouseId("");
+            bill.setWarehouseCode("");
+            bill.setWarehouseName("");
+        } else {
+            fillWarehouse(bill, str(body.get("warehouseId")));
+            fillDept(bill, str(body.get("deptId")), updating);
+        }
         fillStaff(bill, "sender", str(body.get("senderId")), updating);
         fillStaff(bill, "receiver", str(body.get("receiverId")), updating);
         bill.setRemark(str(body.get("remark")));
@@ -248,7 +283,18 @@ public class StockCountService {
             CssdPackInstance inst = resolveInstance(str(row.get("instanceId")), str(row.get("barcode")));
             support.requireOrg(inst.getOrgId());
             String status = inst.getStatus() == null ? "" : inst.getStatus();
-            if (!"stored".equals(status) && !"released".equals(status)) {
+            if (deptCount) {
+                if (!"received".equals(status)) {
+                    throw new BizException("仅科室二级库在库包可盘点: " + inst.getBarcode());
+                }
+                if (inst.getLocDeptId() == null || inst.getLocDeptId().isBlank()) {
+                    throw new BizException("包尚未进入科室二级库: " + inst.getBarcode());
+                }
+                if (bill.getDeptId() != null && !bill.getDeptId().isBlank()
+                        && !bill.getDeptId().equals(inst.getLocDeptId())) {
+                    throw new BizException("只能盘点当前科室的库存包: " + inst.getBarcode());
+                }
+            } else if (!"stored".equals(status) && !"released".equals(status)) {
                 throw new BizException("仅在库包可盘点: " + inst.getBarcode());
             }
             CssdStockCountItem item = new CssdStockCountItem();
@@ -264,7 +310,9 @@ public class StockCountService {
             item.setTemplateCode(inst.getTemplateCode());
             item.setTemplateName(inst.getTemplateName());
             item.setPackCategory(inst.getPackCategory());
-            item.setDeptName(inst.getOwnerDeptName() != null ? inst.getOwnerDeptName() : inst.getLocDeptName());
+            item.setDeptName(deptCount
+                    ? (inst.getLocDeptName() != null ? inst.getLocDeptName() : inst.getOwnerDeptName())
+                    : (inst.getOwnerDeptName() != null ? inst.getOwnerDeptName() : inst.getLocDeptName()));
             item.setUrgentFlag(intFlag(row.get("urgent"), inst.getUrgentFlag()));
             item.setInfectFlag(intFlag(row.get("infect"), 0));
             item.setQty(1);
@@ -379,6 +427,10 @@ public class StockCountService {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    private String normalizeKind(String kind) {
+        return "dept".equals(kind) ? "dept" : "warehouse";
     }
 
     private String str(Object v) {

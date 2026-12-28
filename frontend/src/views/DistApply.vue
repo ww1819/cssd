@@ -98,6 +98,9 @@
               <el-form-item label="单号">
                 <el-input :model-value="form.formNo" disabled placeholder="保存后自动生成" class="add-field add-field--bill" />
               </el-form-item>
+              <el-form-item label="申领单号">
+                <el-input :model-value="form.sourceApplyNo || form.billNo" disabled placeholder="引用科室申领单后带出" class="add-field add-field--bill" />
+              </el-form-item>
               <el-form-item label="仓库">
                 <el-select
                   v-model="form.warehouseId"
@@ -117,7 +120,7 @@
                 </el-select>
               </el-form-item>
               <el-form-item label="科室">
-                <el-select v-model="form.deptId" filterable clearable placeholder="请选择科室" class="add-field add-field--dept add-field--emph" :disabled="viewOnly">
+                <el-select v-model="form.deptId" filterable clearable placeholder="请选择科室" class="add-field add-field--dept add-field--emph" :disabled="viewOnly || !!form.sourceApplyId">
                   <el-option v-for="d in depts" :key="d.id" :label="d.deptName" :value="d.id" />
                 </el-select>
               </el-form-item>
@@ -133,6 +136,7 @@
             </el-form>
           </div>
           <div v-if="!viewOnly" class="add-action-box">
+            <el-button type="primary" @click="openSourceApplyDialog">引用科室申领单</el-button>
             <el-input
               ref="packCodeInputRef"
               v-model="pickPackCode"
@@ -327,88 +331,159 @@
       </el-dialog>
 
       <el-dialog
-        v-model="printVisible"
+        v-model="sourceVisible"
         destroy-on-close
         :show-close="false"
         :append-to-body="false"
         :append-to="applyPanelRef || 'body'"
         :close-on-click-modal="false"
-        modal-class="apply-print-modal"
-        class="add-item-dialog apply-print-dialog"
-        @closed="resetPrintDialog"
+        modal-class="apply-stock-modal"
+        class="add-item-dialog"
+        @opened="layoutSourceTables"
       >
         <template #header>
           <div class="add-dialog-hd">
-            <span class="add-dialog-title">发放单预览</span>
-            <button type="button" class="add-dialog-close" title="关闭" @click="printVisible = false">关闭</button>
+            <span class="add-dialog-title">引用科室申领单</span>
+            <button type="button" class="add-dialog-close" title="关闭" @click="sourceVisible = false">关闭</button>
           </div>
         </template>
-        <div class="apply-print-body" v-loading="printLoading">
-          <div ref="distPrintSheetRef" class="dist-print-sheet">
-            <div class="dist-print-title">CSSD 消毒供应中心发放单</div>
-            <div class="dist-print-meta dist-print-meta--top">
-              <div class="dist-print-fields">
-                <span>发放单号：{{ printSheet.formNo }}</span>
-                <span>打印时间：{{ printSheet.printAt }}</span>
-                <span>申领科室：{{ printSheet.deptName }}</span>
-                <span>申领类型：{{ printSheet.applyTypeLabel }}</span>
+        <div class="add-dialog-main">
+          <div class="add-search-box">
+            <el-form :inline="true" class="add-form-grid add-form-grid--row" @submit.prevent="searchSourceApplies">
+              <el-form-item label="申领单号">
+                <el-input
+                  v-model="sourceKeyword"
+                  clearable
+                  placeholder="申领单号 / 科室"
+                  class="add-field add-field--tpl"
+                  @keyup.enter="searchSourceApplies"
+                />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchSourceApplies">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetSourceQuery">重置</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <div ref="sourceSplitRef" class="pack-cfg-body bill-detail-body bill-split-body">
+            <div class="pack-cfg-tree-pane pack-cfg-tree-pane--bill" :style="sourceLeftPaneStyle">
+              <div class="add-dialog-table-wrap">
+                <el-table
+                  ref="sourceTableRef"
+                  v-loading="sourceLoading"
+                  :data="filteredSourceApplies"
+                  border
+                  height="100%"
+                  class="detail-table add-draft-table"
+                  empty-text="暂无可引用的科室申领单"
+                  highlight-current-row
+                  @row-click="onSourceApplyClick"
+                  @current-change="onSourceApplyCurrentChange"
+                >
+                  <el-table-column type="index" label="序号" width="64" align="center" />
+                  <el-table-column prop="billNo" label="申领单号" min-width="150" show-overflow-tooltip />
+                  <el-table-column prop="deptName" label="科室" min-width="120" show-overflow-tooltip />
+                  <el-table-column prop="applySourceLabel" label="申领来源" min-width="100" align="center" />
+                  <el-table-column prop="remainQty" label="剩余数量" width="90" align="center" />
+                  <el-table-column prop="statusLabel" label="状态" width="96" align="center" />
+                  <el-table-column prop="submittedAt" label="提交日期" width="120" align="center" />
+                </el-table>
               </div>
-              <div class="dist-print-copies">第 1 联 存根联　　第 2 联 签收联</div>
             </div>
-            <div class="dist-print-meta">
-              <span>手术日期：{{ printSheet.surgeryDate }}</span>
-              <span>申领人：{{ printSheet.applicantName }}</span>
-              <span>优先等级：{{ printSheet.priorityLabel }}</span>
-              <span>需术日期：{{ printSheet.needSurgeryDate }}</span>
-              <span>手术台次：{{ printSheet.sessionNo }}</span>
+            <div
+              class="bill-split-handle"
+              title="左右拖动调整宽度"
+              @mousedown.prevent="onSourceSplitDown"
+            ></div>
+            <div class="pack-cfg-main">
+              <div class="add-dialog-table-wrap">
+                <el-table
+                  ref="sourceItemTableRef"
+                  :data="sourceItems"
+                  border
+                  height="100%"
+                  class="detail-table add-draft-table"
+                  empty-text="请选择左侧申领单查看明细"
+                >
+                  <el-table-column type="index" label="序号" width="64" align="center" />
+                  <el-table-column prop="templateCode" label="包编码" min-width="110" show-overflow-tooltip />
+                  <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
+                  <el-table-column prop="qty" label="申领数量" width="90" align="center" />
+                  <el-table-column prop="distQty" label="已发数量" width="90" align="center" />
+                  <el-table-column prop="remainQty" label="剩余数量" width="90" align="center" />
+                  <el-table-column prop="stockQty" label="库存数量" width="90" align="center" />
+                </el-table>
+              </div>
             </div>
-            <table class="dist-print-table">
-              <thead>
-                <tr>
-                  <th class="col-idx">序号</th>
-                  <th>包名称</th>
-                  <th class="col-bc">包条码</th>
-                  <th class="col-qty">数量</th>
-                  <th class="col-batch">灭菌批次</th>
-                  <th class="col-exp">失效日期</th>
-                  <th class="col-imp">植入物</th>
-                  <th class="col-loc">库位</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(it, i) in printSheet.lines" :key="i">
-                  <td class="c">{{ i + 1 }}</td>
-                  <td>{{ it.templateName }}</td>
-                  <td class="c">{{ it.barcode }}</td>
-                  <td class="c">{{ it.qty }}</td>
-                  <td class="c">{{ it.sterBatch }}</td>
-                  <td class="c">{{ it.expireDate }}</td>
-                  <td class="c">{{ it.implant }}</td>
-                  <td class="c">{{ it.location }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <div class="dist-print-sum">
-              <span>申请：{{ printSheet.applyQty }}</span>
-              <span>实发：{{ printSheet.distQty }}</span>
-              <span>缺货：{{ printSheet.shortQty }}</span>
-            </div>
-            <div class="dist-print-sign">
-              <span>科室签收：<i class="dist-print-line"></i> 签收人</span>
-              <span>签收时间：<i class="dist-print-line"></i></span>
-              <span>发放人：{{ printSheet.distStaff }}</span>
-              <span>复放人：{{ printSheet.reviewer }}</span>
-            </div>
-            <div class="dist-print-note">请核对包条码、失效日期和包装完整性后签收</div>
           </div>
         </div>
         <template #footer>
           <div class="add-dialog-ft">
-            <el-button type="primary" :disabled="printLoading || !printSheet.lines.length" @click="confirmPrintDist">打印</el-button>
-            <el-button @click="printVisible = false">取消</el-button>
+            <el-button @click="sourceVisible = false">取消</el-button>
+            <el-button type="primary" @click="confirmSourceApply">确定</el-button>
           </div>
         </template>
       </el-dialog>
+
+      <div class="dist-print-host" aria-hidden="true">
+        <div class="dist-print-sheet">
+          <div class="dist-print-title">消毒供应中心发放单</div>
+          <div class="dist-print-meta dist-print-meta--top">
+            <div class="dist-print-fields">
+              <span>发放单号：{{ printSheet.formNo }}</span>
+              <span>打印时间：{{ printSheet.printAt }}</span>
+              <span>申领科室：{{ printSheet.deptName }}</span>
+              <span>申领类型：{{ printSheet.applyTypeLabel }}</span>
+            </div>
+            <div class="dist-print-copies">第 1 联 存根联　　第 2 联 签收联</div>
+          </div>
+          <div class="dist-print-meta">
+            <span>手术日期：{{ printSheet.surgeryDate }}</span>
+            <span>申领人：{{ printSheet.applicantName }}</span>
+            <span>优先等级：{{ printSheet.priorityLabel }}</span>
+            <span>需术日期：{{ printSheet.needSurgeryDate }}</span>
+            <span>手术台次：{{ printSheet.sessionNo }}</span>
+          </div>
+          <table class="dist-print-table">
+            <thead>
+              <tr>
+                <th class="col-idx">序号</th>
+                <th>包名称</th>
+                <th class="col-bc">包条码</th>
+                <th class="col-qty">数量</th>
+                <th class="col-batch">灭菌批次</th>
+                <th class="col-exp">失效日期</th>
+                <th class="col-imp">植入物</th>
+                <th class="col-loc">库位</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(it, i) in printSheet.lines" :key="i">
+                <td class="c">{{ i + 1 }}</td>
+                <td>{{ it.templateName }}</td>
+                <td class="c">{{ it.barcode }}</td>
+                <td class="c">{{ it.qty }}</td>
+                <td class="c">{{ it.sterBatch }}</td>
+                <td class="c">{{ it.expireDate }}</td>
+                <td class="c">{{ it.implant }}</td>
+                <td class="c">{{ it.location }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="dist-print-sum">
+            <span>申请：{{ printSheet.applyQty }}</span>
+            <span>实发：{{ printSheet.distQty }}</span>
+            <span>缺货：{{ printSheet.shortQty }}</span>
+          </div>
+          <div class="dist-print-sign">
+            <span>科室签收：<i class="dist-print-line"></i> 签收人</span>
+            <span>签收时间：<i class="dist-print-line"></i></span>
+            <span>发放人：{{ printSheet.distStaff }}</span>
+            <span>复放人：{{ printSheet.reviewer }}</span>
+          </div>
+          <div class="dist-print-note">请核对包条码、失效日期和包装完整性后签收</div>
+        </div>
+      </div>
 
       <div class="detail-box">
         <div class="detail-table-wrap">
@@ -418,14 +493,15 @@
             border
             height="100%"
             class="detail-table"
-            empty-text="暂无发放申请"
+            empty-text="暂无发放登记"
             @selection-change="onSelectionChange"
             @sort-change="onSortChange"
           >
             <el-table-column type="selection" width="48" align="center" header-align="center" fixed :selectable="canSelectDraft" />
             <el-table-column type="index" label="序号" width="64" align="center" :index="itemIndex" fixed />
             <el-table-column prop="formNo" label="单号" min-width="170" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="billNo" label="申领单号" min-width="160" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="warehouseName" label="仓库" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="displayApplyNo" label="申领单号" min-width="160" sortable="custom" show-overflow-tooltip />
             <el-table-column prop="deptName" label="申请科室" min-width="120" sortable="custom" show-overflow-tooltip />
             <el-table-column label="制单人" min-width="100" show-overflow-tooltip>
               <template #default="{ row }">{{ row.applicantName || row.createdByName || '' }}</template>
@@ -440,6 +516,12 @@
                   {{ formatStatus(row.billStatus) }}
                 </el-tag>
               </template>
+            </el-table-column>
+            <el-table-column label="发放日期" min-width="170" show-overflow-tooltip>
+              <template #default="{ row }">{{ formatDistAt(row) }}</template>
+            </el-table-column>
+            <el-table-column label="发放人" min-width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ formatDistStaff(row) }}</template>
             </el-table-column>
             <el-table-column label="操作" width="180" align="center" fixed="right">
               <template #default="{ row }">
@@ -495,9 +577,24 @@ const pickQty = ref(1)
 const pickStockText = ref('')
 const packCodeInputRef = ref(null)
 const stockVisible = ref(false)
-const printVisible = ref(false)
+const sourceVisible = ref(false)
+const sourceLoading = ref(false)
+const sourceKeyword = ref('')
+const sourceAppliedKeyword = ref('')
+const sourceApplies = ref([])
+const sourceActiveId = ref('')
+const sourceItems = ref([])
+const sourceTableRef = ref(null)
+const sourceItemTableRef = ref(null)
+const sourceSplitRef = ref(null)
+const sourceLeftWidth = ref(620)
+const sourceSplitDragging = ref(false)
+const sourceLeftPaneStyle = computed(() => ({
+  width: `${sourceLeftWidth.value}px`,
+  flex: `0 0 ${sourceLeftWidth.value}px`,
+  maxWidth: 'none'
+}))
 const printLoading = ref(false)
-const distPrintSheetRef = ref(null)
 const printSheet = ref(createPrintSheet())
 const stockLoading = ref(false)
 const stockKeyword = ref('')
@@ -572,6 +669,8 @@ function createForm() {
   return {
     formNo: '',
     billNo: '',
+    sourceApplyId: '',
+    sourceApplyNo: '',
     billStatus: 'draft',
     warehouseId: warehouses.value[0]?.id || '',
     deptId: '',
@@ -609,6 +708,15 @@ const totalQty = computed(() => (lines.value || []).reduce((sum, row) => sum + N
 const currentWarehouseName = computed(() => {
   const hit = warehouses.value.find((w) => w.id === form.value.warehouseId)
   return hit?.warehouseName || hit?.warehouseCode || form.value.warehouseName || ''
+})
+const filteredSourceApplies = computed(() => {
+  const kw = String(sourceAppliedKeyword.value || '').trim().toLowerCase()
+  const rows = sourceApplies.value || []
+  if (!kw) return rows
+  return rows.filter((r) =>
+    String(r.billNo || '').toLowerCase().includes(kw)
+    || String(r.deptName || '').toLowerCase().includes(kw)
+  )
 })
 const filteredStockPacks = computed(() => {
   const kw = String(stockAppliedKeyword.value || '').trim().toLowerCase()
@@ -653,7 +761,7 @@ const filteredList = computed(() => {
   const formNo = String(q.formNo || '').trim().toLowerCase()
   if (formNo) rows = rows.filter((r) => String(r.formNo || '').toLowerCase().includes(formNo))
   const billNo = String(q.billNo || '').trim().toLowerCase()
-  if (billNo) rows = rows.filter((r) => String(r.billNo || '').toLowerCase().includes(billNo))
+  if (billNo) rows = rows.filter((r) => String(r.displayApplyNo || r.sourceApplyNo || r.billNo || '').toLowerCase().includes(billNo))
   if (q.deptId) rows = rows.filter((r) => r.deptId === q.deptId)
   if (q.status) rows = rows.filter((r) => r.billStatus === q.status)
   const from = q.dateFrom || ''
@@ -711,6 +819,16 @@ function statusTagType(v) {
   if (v === 'partial' || v === 'draft') return 'warning'
   if (v === 'cancelled') return 'info'
   return 'info'
+}
+
+function formatDistAt(row) {
+  if (!row || row.billStatus === 'draft') return ''
+  return formatCreatedAt(row.submittedAt)
+}
+
+function formatDistStaff(row) {
+  if (!row || row.billStatus === 'draft') return ''
+  return row.updatedByName || ''
 }
 
 function formatCreatedAt(v) {
@@ -860,7 +978,8 @@ async function enrichLine(it) {
 async function reload() {
   listLoading.value = true
   try {
-    const records = (await http.get('/apply', { params: { page: 1, size: 200 } }))?.data?.records || []
+    const records = ((await http.get('/apply', { params: { page: 1, size: 200 } }))?.data?.records || [])
+      .filter((bill) => bill.warehouseId)
     const rows = []
     for (const bill of records) {
       let qty = 0
@@ -870,12 +989,12 @@ async function reload() {
       } catch {
         qty = 0
       }
-      rows.push({ ...bill, qty })
+      rows.push({ ...bill, qty, displayApplyNo: bill.sourceApplyNo || bill.billNo || '' })
     }
     list.value = rows
   } catch (e) {
     list.value = []
-    ElMessage.error(e?.message || '发放申请加载失败')
+    ElMessage.error(e?.message || '发放登记加载失败')
   } finally {
     listLoading.value = false
   }
@@ -903,6 +1022,8 @@ async function loadBillIntoDialog(row, readonly) {
     form.value = {
       formNo: row.formNo || '',
       billNo: row.billNo || '',
+      sourceApplyId: row.sourceApplyId || '',
+      sourceApplyNo: row.sourceApplyNo || '',
       billStatus: row.billStatus || '',
       warehouseId: row.warehouseId || '',
       warehouseName: row.warehouseName || '',
@@ -1092,6 +1213,219 @@ function layoutStockTable() {
   })
 }
 
+function layoutSourceTables() {
+  nextTick(() => {
+    sourceTableRef.value?.doLayout?.()
+    sourceItemTableRef.value?.doLayout?.()
+  })
+}
+
+function sourceStatusLabel(status) {
+  if (status === 'submitted' || status === 'pending') return '待发放'
+  if (status === 'partial') return '部分发放'
+  return status || ''
+}
+
+function sourceApplySourceLabel(applyType) {
+  if (applyType === 'surgery') return '手术申领'
+  if (applyType === 'his') return 'HIS同步'
+  return '科室申领'
+}
+
+async function loadSourceApplies() {
+  sourceLoading.value = true
+  try {
+    const records = (await http.get('/apply', { params: { page: 1, size: 200 } }))?.data?.records || []
+    const referenced = new Set(
+      (list.value || [])
+        .filter((row) => row.billStatus === 'draft' && row.sourceApplyId && row.id !== editingId.value)
+        .map((row) => row.sourceApplyId)
+    )
+    const rows = []
+    for (const bill of records) {
+      if (bill.warehouseId) continue
+      const status = bill.billStatus || bill.status || ''
+      if (!['submitted', 'partial'].includes(status)) continue
+      if (referenced.has(bill.id)) continue
+      let items = []
+      try {
+        items = (await http.get('/apply/' + bill.id + '/items'))?.data || []
+      } catch {
+        items = []
+      }
+      const remainQty = items.reduce((sum, it) => {
+        const qty = Number(it.qty || 0)
+        const distQty = Number(it.distQty || 0)
+        return sum + Math.max(0, qty - distQty)
+      }, 0)
+      if (remainQty <= 0) continue
+      rows.push({
+        ...bill,
+        items,
+        remainQty,
+        applySourceLabel: sourceApplySourceLabel(bill.applyType),
+        statusLabel: sourceStatusLabel(status),
+        submittedAt: String(bill.submittedAt || '').slice(0, 10)
+      })
+    }
+    sourceApplies.value = rows
+  } catch (e) {
+    sourceApplies.value = []
+    ElMessage.error(e?.message || '科室申领单加载失败')
+  } finally {
+    sourceLoading.value = false
+  }
+}
+
+async function openSourceApplyDialog() {
+  if (!form.value.warehouseId) {
+    ElMessage.warning('请先选择仓库')
+    return
+  }
+  sourceKeyword.value = ''
+  sourceAppliedKeyword.value = ''
+  sourceActiveId.value = ''
+  sourceItems.value = []
+  sourceVisible.value = true
+  await loadWarehouseStock(form.value.warehouseId)
+  await loadSourceApplies()
+  await selectSourceApply(filteredSourceApplies.value[0] || null)
+}
+
+async function searchSourceApplies() {
+  sourceAppliedKeyword.value = sourceKeyword.value
+  await nextTick()
+  await selectSourceApply(filteredSourceApplies.value[0] || null)
+}
+
+async function resetSourceQuery() {
+  sourceKeyword.value = ''
+  sourceAppliedKeyword.value = ''
+  await nextTick()
+  await selectSourceApply(filteredSourceApplies.value[0] || null)
+}
+
+async function onSourceApplyClick(row) {
+  await selectSourceApply(row)
+}
+
+async function onSourceApplyCurrentChange(row) {
+  if (!row) return
+  await selectSourceApply(row)
+}
+
+async function selectSourceApply(row) {
+  sourceActiveId.value = row?.id || ''
+  sourceTableRef.value?.setCurrentRow?.(row || null)
+  if (!row) {
+    sourceItems.value = []
+    return
+  }
+  sourceItems.value = (row.items || []).map((it) => {
+    const qty = Number(it.qty || 0)
+    const distQty = Number(it.distQty || 0)
+    return {
+      ...it,
+      qty,
+      distQty,
+      remainQty: Math.max(0, qty - distQty),
+      stockQty: stockQtyOf(it.templateId)
+    }
+  }).filter((it) => it.remainQty > 0)
+}
+
+async function confirmSourceApply() {
+  const row = (filteredSourceApplies.value || []).find((x) => x.id === sourceActiveId.value)
+  if (!row) {
+    ElMessage.warning('请选择科室申领单')
+    return
+  }
+  if (lines.value.length) {
+    try {
+      await ElMessageBox.confirm('引用后将替换当前明细，是否继续？', '引用科室申领单', { type: 'warning' })
+    } catch {
+      return
+    }
+  }
+  const next = []
+  const missing = []
+  for (const it of sourceItems.value || []) {
+    const remain = Number(it.remainQty || 0)
+    const stock = stockQtyOf(it.templateId)
+    if (remain <= 0) continue
+    if (stock <= 0) {
+      missing.push(it.templateName || it.templateCode || '该包')
+      continue
+    }
+    const qty = Math.min(remain, stock)
+    const line = await enrichLine({
+      templateId: it.templateId,
+      templateCode: it.templateCode,
+      templateName: it.templateName,
+      qty
+    })
+    line.stockQty = stock
+    next.push(line)
+  }
+  if (!next.length) {
+    ElMessage.warning(missing.length ? ('当前仓库没有可发放库存：' + missing.join('、')) : '该申领单没有可引用明细')
+    return
+  }
+  form.value.deptId = row.deptId || form.value.deptId
+  form.value.sourceApplyId = row.id
+  form.value.sourceApplyNo = row.billNo || ''
+  form.value.billNo = row.billNo || ''
+  if (!form.value.remark && row.remark) form.value.remark = row.remark
+  lines.value = next
+  linkedActiveId.value = next[0] ? lineKey(next[0]) : ''
+  sourceVisible.value = false
+  if (missing.length) {
+    ElMessage.warning('已引用 ' + (row.billNo || '') + '，部分包当前仓库无库存：' + missing.join('、'))
+  } else {
+    ElMessage.success('已引用科室申领单 ' + (row.billNo || ''))
+  }
+  await nextTick()
+  const current = lines.value.find((x) => lineKey(x) === linkedActiveId.value)
+  linkedTableRef.value?.setCurrentRow?.(current || null)
+}
+
+let sourceSplitStartX = 0
+let sourceSplitStartW = 620
+
+function stopSourceSplitDrag() {
+  if (!sourceSplitDragging.value) return
+  sourceSplitDragging.value = false
+  document.removeEventListener('mousemove', onSourceSplitMove)
+  document.removeEventListener('mouseup', stopSourceSplitDrag)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  layoutSourceTables()
+}
+
+function onSourceSplitMove(e) {
+  if (!sourceSplitDragging.value) return
+  const wrap = sourceSplitRef.value
+  if (!wrap) return
+  const total = wrap.clientWidth
+  const minL = 280
+  const minR = 360
+  const handle = 6
+  const maxL = Math.max(minL, total - minR - handle)
+  const next = Math.min(maxL, Math.max(minL, sourceSplitStartW + (e.clientX - sourceSplitStartX)))
+  sourceLeftWidth.value = next
+  layoutSourceTables()
+}
+
+function onSourceSplitDown(e) {
+  sourceSplitDragging.value = true
+  sourceSplitStartX = e.clientX
+  sourceSplitStartW = sourceLeftWidth.value
+  document.addEventListener('mousemove', onSourceSplitMove)
+  document.addEventListener('mouseup', stopSourceSplitDrag)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+
 let stockSplitStartX = 0
 let stockSplitStartW = 620
 
@@ -1171,6 +1505,7 @@ async function saveBill() {
     const payload = {
       deptId: form.value.deptId,
       warehouseId: form.value.warehouseId,
+      sourceApplyId: form.value.sourceApplyId || '',
       applyType: 'dept',
       remark: form.value.remark || '',
       draft: true,
@@ -1183,6 +1518,8 @@ async function saveBill() {
     editingId.value = saved.id || editingId.value
     form.value.formNo = saved.formNo || form.value.formNo || ''
     form.value.billNo = saved.billNo || form.value.billNo || ''
+    form.value.sourceApplyId = saved.sourceApplyId || form.value.sourceApplyId || ''
+    form.value.sourceApplyNo = saved.sourceApplyNo || form.value.sourceApplyNo || ''
     form.value.billStatus = saved.billStatus || form.value.billStatus || 'draft'
     form.value.warehouseId = saved.warehouseId || form.value.warehouseId || ''
     form.value.warehouseName = saved.warehouseName || form.value.warehouseName || ''
@@ -1311,24 +1648,33 @@ async function printBill(row) {
     ElMessage.warning('暂无单据可打印')
     return
   }
-  printVisible.value = true
+  if (printLoading.value) return
   printLoading.value = true
   printSheet.value = createPrintSheet()
   try {
     const items = (await http.get('/apply/' + row.id + '/items'))?.data || []
     if (!items.length) {
-      printVisible.value = false
       ElMessage.warning('暂无明细可打印')
       return
     }
     let stock = []
     try {
-      stock = (await loadPagedInstances({
-        status: 'stored',
-        ...(row.warehouseId ? { warehouseId: row.warehouseId } : {})
-      })).filter((pack) => (!row.warehouseId || pack.warehouseId === row.warehouseId) && isStockAvailable(pack))
+      const issued = (await http.get('/apply/' + row.id + '/issued'))?.data || []
+      if (issued.length) {
+        stock = issued
+      }
     } catch {
       stock = []
+    }
+    if (!stock.length) {
+      try {
+        stock = (await loadPagedInstances({
+          status: 'stored',
+          ...(row.warehouseId ? { warehouseId: row.warehouseId } : {})
+        })).filter((pack) => (!row.warehouseId || pack.warehouseId === row.warehouseId) && isStockAvailable(pack))
+      } catch {
+        stock = []
+      }
     }
     const picked = pickPrintPacks(items, stock, row)
     const urgent = picked.lines.some((x) => x.urgent) || Number(row.urgentFlag) === 1
@@ -1349,33 +1695,20 @@ async function printBill(row) {
       distStaff: row.updatedByName || currentStaffName() || '',
       reviewer: picked.lines.find((x) => x.reviewerName)?.reviewerName || ''
     }
+    await nextTick()
+    document.body.classList.add('cssd-dist-printing')
+    const cleanup = () => {
+      document.body.classList.remove('cssd-dist-printing')
+      window.removeEventListener('afterprint', cleanup)
+    }
+    window.addEventListener('afterprint', cleanup)
+    window.print()
+    setTimeout(cleanup, 1000)
   } catch (e) {
-    printVisible.value = false
     ElMessage.error(e?.message || '打印明细加载失败')
   } finally {
     printLoading.value = false
   }
-}
-
-function resetPrintDialog() {
-  printLoading.value = false
-  printSheet.value = createPrintSheet()
-}
-
-async function confirmPrintDist() {
-  if (!printSheet.value.lines.length) {
-    ElMessage.warning('暂无明细可打印')
-    return
-  }
-  await nextTick()
-  document.body.classList.add('cssd-dist-printing')
-  const cleanup = () => {
-    document.body.classList.remove('cssd-dist-printing')
-    window.removeEventListener('afterprint', cleanup)
-  }
-  window.addEventListener('afterprint', cleanup)
-  window.print()
-  setTimeout(cleanup, 1000)
 }
 
 async function removeBill(row) {
@@ -1384,7 +1717,7 @@ async function removeBill(row) {
     return
   }
   try {
-    await ElMessageBox.confirm(`确认删除发放申请「${row.formNo || row.billNo || ''}」？`, '删除确认', { type: 'warning' })
+    await ElMessageBox.confirm(`确认删除发放登记「${row.formNo || row.billNo || ''}」？`, '删除确认', { type: 'warning' })
   } catch {
     return
   }
@@ -1403,6 +1736,7 @@ function resetAddForm() {
   linkedActiveId.value = ''
   warehouseStock.value = []
   stockVisible.value = false
+  sourceVisible.value = false
   viewOnly.value = false
   editingId.value = ''
   saving.value = false
@@ -1455,6 +1789,7 @@ function onBillSplitDown(e) {
 onBeforeUnmount(() => {
   stopBillSplitDrag()
   stopStockSplitDrag()
+  stopSourceSplitDrag()
 })
 
 onMounted(async () => {
@@ -1480,20 +1815,17 @@ onMounted(async () => {
   overflow: hidden;
 }
 .apply-panel :deep(.apply-dialog-modal.el-overlay),
-.apply-panel :deep(.apply-stock-modal.el-overlay),
-.apply-panel :deep(.apply-print-modal.el-overlay) {
+.apply-panel :deep(.apply-stock-modal.el-overlay) {
   position: absolute !important;
   inset: 0 !important;
   background-color: transparent !important;
   z-index: 20 !important;
 }
-.apply-panel :deep(.apply-stock-modal.el-overlay),
-.apply-panel :deep(.apply-print-modal.el-overlay) {
+.apply-panel :deep(.apply-stock-modal.el-overlay) {
   z-index: 30 !important;
 }
 .apply-panel :deep(.apply-dialog-modal .el-overlay-dialog),
-.apply-panel :deep(.apply-stock-modal .el-overlay-dialog),
-.apply-panel :deep(.apply-print-modal .el-overlay-dialog) {
+.apply-panel :deep(.apply-stock-modal .el-overlay-dialog) {
   position: absolute !important;
   inset: 0 !important;
   display: flex !important;
@@ -1828,13 +2160,13 @@ onMounted(async () => {
   padding-top: 8px;
   padding-bottom: 8px;
 }
-.apply-print-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  background: #eef2f6;
-  padding: 12px;
-  box-sizing: border-box;
+.dist-print-host {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 241mm;
+  pointer-events: none;
+  z-index: -1;
 }
 .dist-print-sheet {
   width: 100%;
@@ -1889,7 +2221,8 @@ onMounted(async () => {
   border: 1px solid #c5d0dc;
   padding: 6px 4px;
   font-size: 12px;
-  word-break: break-all;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .dist-print-table th {
   background: #d6e4ff;
@@ -1935,13 +2268,22 @@ onMounted(async () => {
 
 <style>
 @media print {
-  @page { size: A4 landscape; margin: 10mm 12mm; }
+  @page { size: auto; margin: 8mm; }
   body.cssd-dist-printing * {
     visibility: hidden !important;
   }
+  body.cssd-dist-printing .dist-print-host,
   body.cssd-dist-printing .dist-print-sheet,
   body.cssd-dist-printing .dist-print-sheet * {
     visibility: visible !important;
+  }
+  body.cssd-dist-printing .dist-print-host {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    z-index: auto !important;
+    pointer-events: auto !important;
   }
   body.cssd-dist-printing .dist-print-sheet {
     position: absolute !important;

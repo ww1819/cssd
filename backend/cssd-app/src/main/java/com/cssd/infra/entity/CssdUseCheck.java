@@ -30,12 +30,20 @@ public class CssdUseCheck extends BaseEntity {
     private String surgeonName;
     private String surgeryCode;
     private String surgeryName;
+    private String circulatingNurse;
+    private String anesthetistName;
+    private String surgeryRoom;
+    private java.time.LocalDate surgeryDate;
+    private Integer dualCheckFlag;
     private String hisPatientId;
     private String hisEncounterId;
     private String idempotencyKey;
     private String checkerId;
     private String checkerNo;
     private String checkerName;
+    private String scannerId;
+    private String scannerNo;
+    private String scannerName;
     private OffsetDateTime checkedAt;
     private String remark;
 }
