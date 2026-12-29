@@ -3285,9 +3285,7 @@ const authMenuTreeFull = [
           { id: 'recycle-manage', label: '回收管理' },
           { id: 'recycle-ext-recycle', label: '外器回收' },
           { id: 'recycle-ext-bill', label: '回收查询' },
-          { id: 'recycle-ext-manage', label: '外器管理' },
-          { id: 'recycle-return-reg', label: '退包登记' },
-          { id: 'recycle-return-manage', label: '退包管理' }
+          { id: 'recycle-return-reg', label: '退包登记' }
         ]
       },
       {
@@ -3400,7 +3398,8 @@ const authMenuTreeFull = [
       { id: 'cost-pack', label: '包成本测算' },
       { id: 'cost-charge', label: '科室计费明细' },
       { id: 'cost-workload', label: '工作量统计' },
-      { id: 'cost-report', label: '成本核算报表' }
+      { id: 'cost-report', label: '成本核算报表' },
+      { id: 'cost-ledger', label: '核算台账' }
     ]
   },
   { id: 'report', label: '报表统计管理' },
@@ -3459,6 +3458,7 @@ function filterAuthMenuTree(nodes, allowedKeys) {
     allowed.add('cost-charge')
     allowed.add('cost-workload')
     allowed.add('cost-report')
+    allowed.add('cost-ledger')
   }
   if (allowed.has('ster') || allowed.has('dept-replenish')) allowed.add('ster-dist')
   const hasDeptMenu = allowed.has('dept-mgmt') || allowed.has('dept-recv') || allowed.has('clinical')

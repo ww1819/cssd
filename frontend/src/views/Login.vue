@@ -109,6 +109,7 @@ async function go() {
       else if (menuAuth.includes('cost-charge')) home = '/cost/charge'
       else if (menuAuth.includes('cost-workload')) home = '/cost/workload'
       else if (menuAuth.includes('cost-report')) home = '/cost/report'
+      else if (menuAuth.includes('cost-ledger')) home = '/cost/ledger'
       else if (menuAuth.includes('report')) home = '/report'
     }
     router.push(home)

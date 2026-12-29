@@ -408,9 +408,7 @@ const allMenus = [
           { label: '外器回收', path: '/recycle', tab: 'ext-recycle', authId: 'recycle-ext-recycle' },
           { label: '回收审批', path: '/recycle', tab: 'manage', authId: 'recycle-manage' },
           { label: '回收查询', path: '/recycle', tab: 'ext-bill', authId: 'recycle-ext-bill' },
-          { label: '外器管理', path: '/recycle', tab: 'ext-manage', authId: 'recycle-ext-manage' },
-          { label: '退包登记', path: '/recycle', tab: 'return-reg', authId: 'recycle-return-reg' },
-          { label: '退包管理', path: '/recycle', tab: 'return-manage', authId: 'recycle-return-manage' }
+          { label: '退包登记', path: '/recycle', tab: 'return-reg', authId: 'recycle-return-reg' }
         ]
       },
       {
@@ -566,7 +564,8 @@ const allMenus = [
           { label: '包成本测算', path: '/cost/pack', authId: 'cost-pack' },
           { label: '科室计费明细', path: '/cost/charge', authId: 'cost-charge' },
           { label: '工作量统计', path: '/cost/workload', authId: 'cost-workload' },
-          { label: '成本核算报表', path: '/cost/report', authId: 'cost-report' }
+          { label: '成本核算报表', path: '/cost/report', authId: 'cost-report' },
+          { label: '核算台账', path: '/cost/ledger', authId: 'cost-ledger' }
         ]
       }
     ]
@@ -652,6 +651,7 @@ function readMenuAuthSet() {
       set.add('cost-charge')
       set.add('cost-workload')
       set.add('cost-report')
+      set.add('cost-ledger')
     }
     const hasDeptMenu = set.has('dept-mgmt') || set.has('dept-recv') || set.has('clinical')
       || set.has('dept-apply-query')
@@ -773,6 +773,7 @@ const pathTitles = {
   '/cost/charge': '科室计费明细',
   '/cost/workload': '工作量统计',
   '/cost/report': '成本核算报表',
+  '/cost/ledger': '核算台账',
   '/report': '报表统计管理',
   '/clinical': '物品申请',
   '/dept/apply-query': '领用查询',

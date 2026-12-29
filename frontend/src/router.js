@@ -33,6 +33,7 @@ import PackCost from './views/PackCost.vue'
 import DeptCharge from './views/DeptCharge.vue'
 import Workload from './views/Workload.vue'
 import CostReport from './views/CostReport.vue'
+import CostLedger from './views/CostLedger.vue'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -65,6 +66,7 @@ const router = createRouter({
         { path: 'cost/charge', component: DeptCharge, meta: { title: '科室计费明细' } },
         { path: 'cost/workload', component: Workload, meta: { title: '工作量统计' } },
         { path: 'cost/report', component: CostReport, meta: { title: '成本核算报表' } },
+        { path: 'cost/ledger', component: CostLedger, meta: { title: '核算台账' } },
         { path: 'report', component: Placeholder, meta: { title: '报表统计管理' } },
         { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
         { path: 'dept/item-apply', redirect: '/clinical' },
@@ -110,6 +112,7 @@ function coldStartHome() {
       if (list.includes('cost-charge')) return '/cost/charge'
       if (list.includes('cost-workload')) return '/cost/workload'
       if (list.includes('cost-report')) return '/cost/report'
+      if (list.includes('cost-ledger')) return '/cost/ledger'
       if (list.includes('report')) return '/report'
       return '/md'
     }
