@@ -3,7 +3,7 @@
 需求追溯：`docs/问题需求追踪记录.md`。  
 业务规则与功能详情：`docs/xdzs-requirements.md`（第 1 章 > 第 10 章 > 第 7 章）。  
 工程约定：`docs/reusable-engineering-conventions.md`。  
-库表：运行迁移在 `backend/cssd-app/src/main/resources/db/migration/`，文档对照在 `docs/sql/pgsql/`，版本目录见 [`docs/sql/README.md`](docs/sql/README.md)。当前为 V1～V73。
+库表：运行迁移在 `backend/cssd-app/src/main/resources/db/migration/`，文档对照在 `docs/sql/pgsql/`，版本目录见 [`docs/sql/README.md`](docs/sql/README.md)。当前为 V1～V74。
 
 ## 技术栈
 

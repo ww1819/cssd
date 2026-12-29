@@ -1267,8 +1267,12 @@
       </div>
     </template>
 
+    <template v-if="active === 'return-reg'">
+      <ReturnReg />
+    </template>
+
     <!-- 其余二级菜单：占位，待业务落地 -->
-    <template v-if="!isRegisterTab && active !== 'manage' && active !== 'ext-bill'">
+    <template v-if="!isRegisterTab && active !== 'manage' && active !== 'ext-bill' && active !== 'return-reg'">
       <div class="recycle-panel">
         <div class="detail-box detail-box--empty">
           <el-empty :description="placeholderTitle + '（功能待开发）'" />
@@ -1284,6 +1288,7 @@ import { useRoute } from 'vue-router'
 import { Check, Close, Plus, Printer, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import ReturnReg from './ReturnReg.vue'
 
 const packCategoryOptions = [
   { value: 'cssd_set', label: '常规包' },
