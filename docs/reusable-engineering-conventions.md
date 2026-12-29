@@ -11,7 +11,8 @@
 
 ## 本仓库重要说明
 
-- **需求与待办唯一依据**：[`docs/xdzs-requirements.md`](./xdzs-requirements.md)。  
+- **需求追溯**：[`docs/问题需求追踪记录.md`](./问题需求追踪记录.md)（登记、状态、缺陷、待确认、暂缓）。  
+- **业务规则与功能详情**：[`docs/xdzs-requirements.md`](./xdzs-requirements.md)。
 - **怎么写代码**：以本文为准。与需求文档冲突时，业务语义以需求文档为准，工程落地以本文为准。  
 - **数据库**：PostgreSQL，业务 schema `cssd`；脚本 `docs/sql/pgsql/`。  
 - **客户端**：业务主路径在 Web；PDA 仅为扫码便利，同一套接口。RFID 在 Web 打印时写入。  
@@ -905,7 +906,7 @@ CSSD 优先评估：器械包名称、器械名称、科室名称、人员姓名
 
 | 约定主题 | 需求文档 | 代码/脚本（目标） |
 |----------|----------|-------------------|
-| 协作流程 | `xdzs-requirements.md` 第 0 章 | `.cursor/rules/requirements-delivery-flow.mdc` |
+| 协作流程 | `问题需求追踪记录.md`；规则回写 `xdzs-requirements.md` | `.cursor/rules/requirements-delivery-flow.mdc`；`.cursor/skills/cssd-*` |
 | UUID7 主键 | 约定包 §2.4 | `.cursor/rules/uuid7-pk-convention.mdc`；`IdUtils` |
 | 拼音简码 | 约定包 §5.21 | `.cursor/rules/pinyin-code-convention.mdc`；`PinyinCodeUtil` |
 | 待开发池 | `xdzs-requirements.md` 第 4 章 | — |
@@ -932,7 +933,9 @@ MEIS 原文中的设备台账 / 报修 / 高拍仪等映射**不直接套用**�
 
 - [x] 复制约定包并改写为本仓库说明  
 - [x] 需求文档结构：缺陷 / 待确认 / 待开发池 / 协作附录  
-- [x] Cursor rules：协作流程、UUID7、拼音简码、项目定位、主数据快照  
+- [x] Cursor rules：协作流程、UUID7、拼音简码、项目定位、主数据快照、软删审计、单号、字段对齐、库存过账、结构排错、RFID 履历  
+- [x] Cursor skills：需求审查、交付自检、启停、浏览器验收、迁库、SQL 优化、库存审计、代码扫描、无人值守  
+- [x] 只读扫描：`python tools/scan_conventions.py`  
 - [x] 落库脚本：PostgreSQL `cssd` schema 全量建表 + 列注释 + 索引  
 - [ ] 主数据：变更记录表 + 快照白名单  
 - [ ] 前端：字典标签 + 外键标签 + ID 字符串化 + 勾选作用域 + 日期格式  

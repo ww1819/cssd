@@ -1,6 +1,7 @@
 package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cssd.common.BizException;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -254,8 +255,24 @@ public class StockCountService {
                 bill.setReceiverName(user.getStaffName());
             }
         }
+        String fromStatus = bill.getBillStatus();
+        LambdaUpdateWrapper<CssdStockCountBill> uw = new LambdaUpdateWrapper<CssdStockCountBill>()
+                .eq(CssdStockCountBill::getId, bill.getId())
+                .notIn(CssdStockCountBill::getBillStatus, "counted", "submitted")
+                .set(CssdStockCountBill::getBillStatus, "counted")
+                .set(CssdStockCountBill::getReceiverId, bill.getReceiverId())
+                .set(CssdStockCountBill::getReceiverNo, bill.getReceiverNo())
+                .set(CssdStockCountBill::getReceiverName, bill.getReceiverName());
+        if (fromStatus == null || fromStatus.isBlank()) {
+            uw.and(w -> w.isNull(CssdStockCountBill::getBillStatus).or().eq(CssdStockCountBill::getBillStatus, ""));
+        } else {
+            uw.eq(CssdStockCountBill::getBillStatus, fromStatus);
+        }
+        int updated = billMapper.update(null, uw);
+        if (updated != 1) {
+            throw new BizException("该盘点单已审核");
+        }
         bill.setBillStatus("counted");
-        billMapper.updateById(bill);
         return bill;
     }
 
@@ -270,6 +287,16 @@ public class StockCountService {
             throw new BizException("仅已审核盘点单可做盈亏处理");
         }
         if ("done".equals(bill.getProfitLossStatus())) {
+            throw new BizException("该盘点单已做盈亏处理");
+        }
+        int claimed = billMapper.update(null, new LambdaUpdateWrapper<CssdStockCountBill>()
+                .eq(CssdStockCountBill::getId, bill.getId())
+                .in(CssdStockCountBill::getBillStatus, "counted", "submitted")
+                .and(w -> w.isNull(CssdStockCountBill::getProfitLossStatus)
+                        .or().ne(CssdStockCountBill::getProfitLossStatus, "done"))
+                .set(CssdStockCountBill::getProfitLossStatus, "done")
+                .set(CssdStockCountBill::getProfitLossAt, support.now()));
+        if (claimed != 1) {
             throw new BizException("该盘点单已做盈亏处理");
         }
         List<CssdStockCountItem> items = itemMapper.selectList(new LambdaQueryWrapper<CssdStockCountItem>()
@@ -314,16 +341,17 @@ public class StockCountService {
             } else if (!"stored".equals(status) && !"released".equals(status)) {
                 continue;
             }
-            inst.setIsolateFlag(1);
-            inst.setIsolateAt(support.now());
-            inst.setIsolateStaffId(user.getStaffId());
-            inst.setIsolateStaffNo(user.getStaffNo());
-            inst.setIsolateStaffName(user.getStaffName());
-            instanceMapper.updateById(inst);
+            instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                    .set(CssdPackInstance::getIsolateFlag, 1)
+                    .set(CssdPackInstance::getIsolateAt, support.now())
+                    .set(CssdPackInstance::getIsolateStaffId, user.getStaffId())
+                    .set(CssdPackInstance::getIsolateStaffNo, user.getStaffNo())
+                    .set(CssdPackInstance::getIsolateStaffName, user.getStaffName()));
         }
         bill.setProfitLossStatus("done");
         bill.setProfitLossAt(support.now());
-        billMapper.updateById(bill);
         fillCountStats(List.of(bill));
         return bill;
     }

@@ -2,6 +2,7 @@ package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cssd.common.BizException;
 import com.cssd.common.PageQuery;
@@ -151,12 +152,20 @@ public class AdverseEventService {
             throw new BizException("请填写事件描述");
         }
         LoginUser user = support.user();
+        OffsetDateTime submittedAt = support.now();
+        int submitted = billMapper.update(null, new LambdaUpdateWrapper<CssdAdverseBill>()
+                .eq(CssdAdverseBill::getId, bill.getId())
+                .in(CssdAdverseBill::getBillStatus, "draft", "rejected")
+                .set(CssdAdverseBill::getBillStatus, "submitted")
+                .set(CssdAdverseBill::getSubmittedAt, submittedAt)
+                .set(CssdAdverseBill::getUpdatedBy, user.getStaffId())
+                .set(CssdAdverseBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdAdverseBill::getUpdatedByName, user.getStaffName()));
+        if (submitted != 1) {
+            throw new BizException("仅未提交或已驳回不良事件可提交");
+        }
         bill.setBillStatus("submitted");
-        bill.setSubmittedAt(support.now());
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
+        bill.setSubmittedAt(submittedAt);
         return bill;
     }
 
@@ -181,11 +190,29 @@ public class AdverseEventService {
         bill.setApproveRemark(body == null ? null : str(body.get("approveRemark")));
         bill.setCauseAnalysis(body == null ? null : str(body.get("causeAnalysis")));
         bill.setCapaAction(body == null ? null : str(body.get("capaAction")));
-        bill.setBillStatus("pass".equals(result) ? "approved" : "rejected");
+        String toStatus = "pass".equals(result) ? "approved" : "rejected";
+        int approved = billMapper.update(null, new LambdaUpdateWrapper<CssdAdverseBill>()
+                .eq(CssdAdverseBill::getId, bill.getId())
+                .eq(CssdAdverseBill::getBillStatus, "submitted")
+                .set(CssdAdverseBill::getApproveResult, result)
+                .set(CssdAdverseBill::getApproveStaffId, user.getStaffId())
+                .set(CssdAdverseBill::getApproveStaffNo, user.getStaffNo())
+                .set(CssdAdverseBill::getApproveStaffName, bill.getApproveStaffName())
+                .set(CssdAdverseBill::getApprovedAt, bill.getApprovedAt())
+                .set(CssdAdverseBill::getApproveRemark, bill.getApproveRemark())
+                .set(CssdAdverseBill::getCauseAnalysis, bill.getCauseAnalysis())
+                .set(CssdAdverseBill::getCapaAction, bill.getCapaAction())
+                .set(CssdAdverseBill::getBillStatus, toStatus)
+                .set(CssdAdverseBill::getUpdatedBy, user.getStaffId())
+                .set(CssdAdverseBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdAdverseBill::getUpdatedByName, user.getStaffName()));
+        if (approved != 1) {
+            throw new BizException("仅待审批不良事件可审批");
+        }
+        bill.setBillStatus(toStatus);
         bill.setUpdatedBy(user.getStaffId());
         bill.setUpdatedByNo(user.getStaffNo());
         bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
         return bill;
     }
 
@@ -206,11 +233,17 @@ public class AdverseEventService {
             throw new BizException("仅待审批或已驳回不良事件可作废");
         }
         LoginUser user = support.user();
+        int voided = billMapper.update(null, new LambdaUpdateWrapper<CssdAdverseBill>()
+                .eq(CssdAdverseBill::getId, bill.getId())
+                .in(CssdAdverseBill::getBillStatus, "submitted", "rejected")
+                .set(CssdAdverseBill::getBillStatus, "voided")
+                .set(CssdAdverseBill::getUpdatedBy, user.getStaffId())
+                .set(CssdAdverseBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdAdverseBill::getUpdatedByName, user.getStaffName()));
+        if (voided != 1) {
+            throw new BizException("仅待审批或已驳回不良事件可作废");
+        }
         bill.setBillStatus("voided");
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
         return bill;
     }
 

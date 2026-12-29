@@ -159,12 +159,20 @@ public class ReturnApplyService {
             requireReturnable(bill, item.getInstanceId(), item.getBarcode(), bill.getId());
         }
         LoginUser user = support.user();
+        OffsetDateTime now = support.now();
+        int updated = billMapper.update(null, new LambdaUpdateWrapper<CssdReturnBill>()
+                .eq(CssdReturnBill::getId, bill.getId())
+                .eq(CssdReturnBill::getBillStatus, "draft")
+                .set(CssdReturnBill::getBillStatus, "submitted")
+                .set(CssdReturnBill::getSubmittedAt, now)
+                .set(CssdReturnBill::getUpdatedBy, user.getStaffId())
+                .set(CssdReturnBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdReturnBill::getUpdatedByName, user.getStaffName()));
+        if (updated != 1) {
+            throw new BizException("仅未提交退库申请可提交");
+        }
         bill.setBillStatus("submitted");
-        bill.setSubmittedAt(support.now());
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
+        bill.setSubmittedAt(now);
         return bill;
     }
 
@@ -188,11 +196,18 @@ public class ReturnApplyService {
             throw new BizException("已经退库的申请不能作废");
         }
         LoginUser user = support.user();
+        int updated = billMapper.update(null, new LambdaUpdateWrapper<CssdReturnBill>()
+                .eq(CssdReturnBill::getId, bill.getId())
+                .eq(CssdReturnBill::getBillStatus, "submitted")
+                .and(w -> w.isNull(CssdReturnBill::getReturnedQty).or().eq(CssdReturnBill::getReturnedQty, 0))
+                .set(CssdReturnBill::getBillStatus, "voided")
+                .set(CssdReturnBill::getUpdatedBy, user.getStaffId())
+                .set(CssdReturnBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdReturnBill::getUpdatedByName, user.getStaffName()));
+        if (updated != 1) {
+            throw new BizException("仅待退库申请可作废");
+        }
         bill.setBillStatus("voided");
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
         return bill;
     }
 
@@ -221,6 +236,29 @@ public class ReturnApplyService {
         }
         LoginUser user = support.user();
         OffsetDateTime now = support.now();
+        OffsetDateTime receivedAt = parseDateTime(body == null ? null : str(body.get("receivedAt")), now);
+        String verifyName = body == null ? null : str(body.get("verifyStaffName"));
+        String verifyStaffName = verifyName == null || verifyName.isBlank() ? user.getStaffName() : verifyName.trim();
+        OffsetDateTime verifiedAt = parseDateTime(body == null ? null : str(body.get("verifiedAt")), now);
+        String verifyRemark = body == null ? null : str(body.get("verifyRemark"));
+        int claimed = billMapper.update(null, new LambdaUpdateWrapper<CssdReturnBill>()
+                .eq(CssdReturnBill::getId, bill.getId())
+                .eq(CssdReturnBill::getBillStatus, "submitted")
+                .set(CssdReturnBill::getBillStatus, "closed")
+                .set(CssdReturnBill::getVerifyDest, verifyDest)
+                .set(CssdReturnBill::getReceivedAt, receivedAt)
+                .set(CssdReturnBill::getVerifyStaffId, user.getStaffId())
+                .set(CssdReturnBill::getVerifyStaffNo, user.getStaffNo())
+                .set(CssdReturnBill::getVerifyStaffName, verifyStaffName)
+                .set(CssdReturnBill::getVerifiedAt, verifiedAt)
+                .set(CssdReturnBill::getVerifyResult, verifyResult)
+                .set(CssdReturnBill::getVerifyRemark, verifyRemark)
+                .set(CssdReturnBill::getUpdatedBy, user.getStaffId())
+                .set(CssdReturnBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdReturnBill::getUpdatedByName, user.getStaffName()));
+        if (claimed != 1) {
+            throw new BizException("该退库申请已审批或状态已变化");
+        }
         int returned = 0;
         for (CssdReturnItem item : items) {
             CssdPackInstance inst = requireReturnable(bill, item.getInstanceId(), item.getBarcode(), bill.getId());
@@ -229,27 +267,27 @@ public class ReturnApplyService {
             itemMapper.updateById(item);
             returned += 1;
         }
+        billMapper.update(null, new LambdaUpdateWrapper<CssdReturnBill>()
+                .eq(CssdReturnBill::getId, bill.getId())
+                .eq(CssdReturnBill::getBillStatus, "closed")
+                .set(CssdReturnBill::getReturnedQty, returned));
         bill.setVerifyDest(verifyDest);
-        bill.setReceivedAt(parseDateTime(body == null ? null : str(body.get("receivedAt")), now));
-        String verifyName = body == null ? null : str(body.get("verifyStaffName"));
+        bill.setReceivedAt(receivedAt);
         bill.setVerifyStaffId(user.getStaffId());
         bill.setVerifyStaffNo(user.getStaffNo());
-        bill.setVerifyStaffName(verifyName == null || verifyName.isBlank() ? user.getStaffName() : verifyName.trim());
-        bill.setVerifiedAt(parseDateTime(body == null ? null : str(body.get("verifiedAt")), now));
+        bill.setVerifyStaffName(verifyStaffName);
+        bill.setVerifiedAt(verifiedAt);
         bill.setVerifyResult(verifyResult);
-        bill.setVerifyRemark(body == null ? null : str(body.get("verifyRemark")));
+        bill.setVerifyRemark(verifyRemark);
         bill.setBillStatus("closed");
         bill.setReturnedQty(returned);
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        billMapper.updateById(bill);
         return bill;
     }
 
     private void applyVerifyDest(CssdReturnBill bill, CssdPackInstance inst, String verifyDest, LoginUser user, OffsetDateTime now) {
         LambdaUpdateWrapper<CssdPackInstance> uw = new LambdaUpdateWrapper<CssdPackInstance>()
                 .eq(CssdPackInstance::getId, inst.getId())
+                .eq(CssdPackInstance::getStatus, "received")
                 .set(CssdPackInstance::getWarehouseId, bill.getWarehouseId())
                 .set(CssdPackInstance::getWarehouseCode, bill.getWarehouseCode())
                 .set(CssdPackInstance::getWarehouseName, bill.getWarehouseName())
@@ -302,7 +340,10 @@ public class ReturnApplyService {
                         .set(CssdPackInstance::getIsolateStaffName, null);
             }
         }
-        instanceMapper.update(null, uw);
+        int updated = instanceMapper.update(null, uw);
+        if (updated != 1) {
+            throw new BizException("包状态已变化，不能退库: " + inst.getBarcode());
+        }
     }
 
     private String normalizeVerifyDest(String raw) {

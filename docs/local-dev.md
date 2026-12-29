@@ -38,7 +38,7 @@ Docker Desktop 须处于运行状态。首次拉镜像和下载 Maven 依赖会�
 | RabbitMQ | `localhost:5672` | 仅 `docker` profile 连接 |
 | RabbitMQ 管理台 | http://localhost:15672 | 用户 / 密码 `guest` / `guest` |
 
-业务表在 schema `cssd`。Flyway 迁移历史写在 `public`。启动时自动执行 `V1`～`V4`（建表、索引、字典、演示主数据），无需手工导入 `docs/sql/pgsql/`。
+业务表在 schema `cssd`。Flyway 迁移历史写在 `public`。启动时自动执行当前全部迁移脚本（现为 `V1`～`V73`：建表、索引、字典、演示主数据及后续结构变更），无需手工导入 `docs/sql/pgsql/`。文档目录须与 `backend/cssd-app/src/main/resources/db/migration` 同名同内容。
 
 演示账号密码都是 `123456`。库里先存 `PLAIN:123456`，应用第一次启动时由 `PasswordHashSeeder` 转成 BCrypt，之后用明文登录。
 
@@ -232,7 +232,7 @@ curl -X POST http://localhost:8081/api/auth/login -H "Content-Type: application/
 确认 `docker compose ps` 里 postgres 为 healthy，且本机 5432 没有另一套 Postgres。账号必须是 `cssd` / `cssd`，库名 `cssd`。
 
 **Flyway 校验失败或迁移中断**  
-开发库可以直接清卷重来：`docker compose down -v`，再 `docker compose up -d postgres`，然后重启后端。不要在已失败的版本上改已执行过的 `V1`～`V4` 脚本内容后指望自动重跑；改已发布脚本前先清库。
+开发库可以直接清卷重来：`docker compose down -v`，再 `docker compose up -d postgres`，然后重启后端。不要在已失败的版本上改已执行过的迁移脚本内容后指望自动重跑；改已发布脚本前先清库。
 
 **登录提示密码错误，但确认是 123456**  
 看后端日志是否有 `encoded N demo passwords`。若种子被手工改成非 BCrypt 且不以 `PLAIN:` 开头，启动器不会重写密码。清卷后重启可恢复演示账号。

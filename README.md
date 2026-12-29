@@ -1,6 +1,7 @@
 # 医院消毒供应中心（CSSD）追溯系统 · 一期
 
-开发唯一依据：`docs/xdzs-requirements.md`（第 1 章 > 第 10 章 > 第 7 章）。  
+需求追溯：`docs/问题需求追踪记录.md`。  
+业务规则与功能详情：`docs/xdzs-requirements.md`（第 1 章 > 第 10 章 > 第 7 章）。  
 工程约定：`docs/reusable-engineering-conventions.md`。  
 库表：`docs/sql/pgsql/V1__cssd_tables.sql`、`V2__cssd_indexes.sql`。
 
@@ -21,7 +22,7 @@
 docker compose up --build
 ```
 
-浏览器打开 http://localhost  后端 http://localhost:8080/api/health
+浏览器打开 http://localhost 。本机开发健康检查 http://localhost:8081/api/health ；容器整栈后端映射端口 8080。
 
 演示账号（密码均为 `123456`）：
 

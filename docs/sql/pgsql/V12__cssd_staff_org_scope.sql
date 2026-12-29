@@ -6,6 +6,7 @@ ALTER TABLE cssd.cssd_staff
 COMMENT ON COLUMN cssd.cssd_staff.org_id IS '所属组织机构ID（cssd_campus.id，org_id为空的机构行）';
 COMMENT ON COLUMN cssd.cssd_staff.org_code IS '所属组织机构编码（冗余，便于隔离与展示）';
 
+-- 回填：历史初始化账号 remark=ORG:{campusId}
 UPDATE cssd.cssd_staff s
 SET org_id = substr(s.remark, 5)
 WHERE s.remark LIKE 'ORG:%'

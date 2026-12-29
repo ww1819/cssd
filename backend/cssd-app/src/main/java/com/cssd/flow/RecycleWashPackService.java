@@ -36,6 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -231,13 +232,19 @@ public class RecycleWashPackService {
                     throw new BizException("条码不存在: " + barcode);
                 }
                 support.requireOrg(inst.getOrgId());
+                requireRecyclable(inst);
                 row.setInstanceId(inst.getId());
                 row.setBarcode(inst.getBarcode());
                 row.setTemplateId(inst.getTemplateId());
                 row.setTemplateCode(inst.getTemplateCode());
                 row.setTemplateName(inst.getTemplateName());
-                inst.setStatus("recycled");
-                instanceMapper.updateById(inst);
+                int recycled = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                        .eq(CssdPackInstance::getId, inst.getId())
+                        .eq(CssdPackInstance::getStatus, inst.getStatus())
+                        .set(CssdPackInstance::getStatus, "recycled"));
+                if (recycled != 1) {
+                    throw new BizException("包状态已变化，不能回收: " + inst.getBarcode());
+                }
             } else {
                 CssdPackTemplate tpl = templateMapper.selectById(str(it.get("templateId")));
                 if (tpl == null) {
@@ -427,11 +434,17 @@ public class RecycleWashPackService {
             throw new BizException("仅草稿批次可开始");
         }
         support.requireOrg(batch.getOrgId());
-        batch.setBatchStatus("running");
-        if (batch.getStartedAt() == null) {
-            batch.setStartedAt(support.now());
+        OffsetDateTime startedAt = batch.getStartedAt() == null ? support.now() : batch.getStartedAt();
+        int started = washBatchMapper.update(null, new LambdaUpdateWrapper<CssdWashBatch>()
+                .eq(CssdWashBatch::getId, batch.getId())
+                .eq(CssdWashBatch::getBatchStatus, "draft")
+                .set(CssdWashBatch::getBatchStatus, "running")
+                .set(CssdWashBatch::getStartedAt, startedAt));
+        if (started != 1) {
+            throw new BizException("仅草稿批次可开始");
         }
-        washBatchMapper.updateById(batch);
+        batch.setBatchStatus("running");
+        batch.setStartedAt(startedAt);
         finishWashIfDue(batch);
         for (CssdWashItem wi : washItemMapper.selectList(new LambdaQueryWrapper<CssdWashItem>()
                 .eq(CssdWashItem::getBatchId, id))) {
@@ -453,12 +466,22 @@ public class RecycleWashPackService {
             throw new BizException("仅进行中批次可结束");
         }
         support.requireOrg(batch.getOrgId());
-        batch.setBatchStatus("finished");
-        batch.setFinishedAt(support.now());
+        OffsetDateTime finishedAt = support.now();
+        LambdaUpdateWrapper<CssdWashBatch> finishUw = new LambdaUpdateWrapper<CssdWashBatch>()
+                .eq(CssdWashBatch::getId, batch.getId())
+                .eq(CssdWashBatch::getBatchStatus, "running")
+                .set(CssdWashBatch::getBatchStatus, "finished")
+                .set(CssdWashBatch::getFinishedAt, finishedAt);
         if (body != null) {
+            finishUw.set(CssdWashBatch::getReportUrl, str(body.get("reportUrl")));
             batch.setReportUrl(str(body.get("reportUrl")));
         }
-        washBatchMapper.updateById(batch);
+        int finished = washBatchMapper.update(null, finishUw);
+        if (finished != 1) {
+            throw new BizException("仅进行中批次可结束");
+        }
+        batch.setBatchStatus("finished");
+        batch.setFinishedAt(finishedAt);
         return batch;
     }
 
@@ -478,12 +501,29 @@ public class RecycleWashPackService {
                 && "pass".equals(result) && "fail".equals(batch.getCheckResult())) {
             throw new BizException("禁止无痕把不合格改为合格，请复洗");
         }
+        OffsetDateTime checkedAt = support.now();
+        LambdaUpdateWrapper<CssdWashBatch> checkUw = new LambdaUpdateWrapper<CssdWashBatch>()
+                .eq(CssdWashBatch::getId, batch.getId())
+                .eq(CssdWashBatch::getBatchStatus, "finished")
+                .set(CssdWashBatch::getCheckResult, result)
+                .set(CssdWashBatch::getCheckerId, user.getStaffId())
+                .set(CssdWashBatch::getCheckerNo, user.getStaffNo())
+                .set(CssdWashBatch::getCheckerName, user.getStaffName())
+                .set(CssdWashBatch::getCheckedAt, checkedAt);
+        if (batch.getCheckResult() == null || batch.getCheckResult().isBlank()) {
+            checkUw.and(w -> w.isNull(CssdWashBatch::getCheckResult).or().eq(CssdWashBatch::getCheckResult, ""));
+        } else {
+            checkUw.eq(CssdWashBatch::getCheckResult, batch.getCheckResult());
+        }
+        int checked = washBatchMapper.update(null, checkUw);
+        if (checked != 1) {
+            throw new BizException("清洗检测状态已变化");
+        }
         batch.setCheckResult(result);
         batch.setCheckerId(user.getStaffId());
         batch.setCheckerNo(user.getStaffNo());
         batch.setCheckerName(user.getStaffName());
-        batch.setCheckedAt(support.now());
-        washBatchMapper.updateById(batch);
+        batch.setCheckedAt(checkedAt);
         if ("pass".equals(result) || "fail".equals(result)) {
             releaseBaskets(id);
         }
@@ -565,8 +605,24 @@ public class RecycleWashPackService {
             last = insertPackInstance(tpl, ri, washBatch, tItems, actual, snap);
         }
         if (ri != null) {
-            ri.setPackedQty((ri.getPackedQty() == null ? 0 : ri.getPackedQty()) + qty);
-            recycleItemMapper.updateById(ri);
+            int packed = ri.getPackedQty() == null ? 0 : ri.getPackedQty();
+            int total = ri.getQty() == null ? 0 : ri.getQty();
+            if (packed + qty > total) {
+                throw new BizException("超过剩余可配数量");
+            }
+            LambdaUpdateWrapper<CssdRecycleItem> qtyUw = new LambdaUpdateWrapper<CssdRecycleItem>()
+                    .eq(CssdRecycleItem::getId, ri.getId())
+                    .set(CssdRecycleItem::getPackedQty, packed + qty);
+            if (ri.getPackedQty() == null) {
+                qtyUw.isNull(CssdRecycleItem::getPackedQty);
+            } else {
+                qtyUw.eq(CssdRecycleItem::getPackedQty, ri.getPackedQty());
+            }
+            int updatedQty = recycleItemMapper.update(null, qtyUw);
+            if (updatedQty != 1) {
+                throw new BizException("超过剩余可配数量");
+            }
+            ri.setPackedQty(packed + qty);
         }
         return last;
     }
@@ -768,8 +824,11 @@ public class RecycleWashPackService {
         if (batch.getFinishedAt() == null || batch.getFinishedAt().isAfter(support.now())) {
             return;
         }
+        washBatchMapper.update(null, new LambdaUpdateWrapper<CssdWashBatch>()
+                .eq(CssdWashBatch::getId, batch.getId())
+                .eq(CssdWashBatch::getBatchStatus, "running")
+                .set(CssdWashBatch::getBatchStatus, "finished"));
         batch.setBatchStatus("finished");
-        washBatchMapper.updateById(batch);
     }
 
     public List<Map<String, Object>> packableItems() {
@@ -919,19 +978,36 @@ public class RecycleWashPackService {
         support.requireStatus(inst, "packed");
         boolean pass = !"0".equals(String.valueOf(body.getOrDefault("pass", "1")));
         if (!pass) {
+            int remarked = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "packed")
+                    .set(CssdPackInstance::getRemark, str(body.get("reason"))));
+            if (remarked != 1) {
+                throw new BizException("包状态已变化，不能核包: " + inst.getBarcode());
+            }
             inst.setRemark(str(body.get("reason")));
-            instanceMapper.updateById(inst);
             return inst;
         }
         if (user.getStaffId().equals(inst.getPackerId())) {
             throw new BizException("配包人与核包人不得为同一人");
         }
+        OffsetDateTime checkedAt = support.now();
+        int checked = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .eq(CssdPackInstance::getStatus, "packed")
+                .set(CssdPackInstance::getStatus, "checked")
+                .set(CssdPackInstance::getCheckerId, user.getStaffId())
+                .set(CssdPackInstance::getCheckerNo, user.getStaffNo())
+                .set(CssdPackInstance::getCheckerName, user.getStaffName())
+                .set(CssdPackInstance::getCheckedAt, checkedAt));
+        if (checked != 1) {
+            throw new BizException("包状态已变化，不能核包: " + inst.getBarcode());
+        }
         inst.setStatus("checked");
         inst.setCheckerId(user.getStaffId());
         inst.setCheckerNo(user.getStaffNo());
         inst.setCheckerName(user.getStaffName());
-        inst.setCheckedAt(support.now());
-        instanceMapper.updateById(inst);
+        inst.setCheckedAt(checkedAt);
         return inst;
     }
 
@@ -943,14 +1019,33 @@ public class RecycleWashPackService {
         }
         support.requireOrg(inst.getOrgId());
         support.requireStatus(inst, "packed");
+        int voided = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .eq(CssdPackInstance::getStatus, "packed")
+                .set(CssdPackInstance::getStatus, "voided"));
+        if (voided != 1) {
+            throw new BizException("包状态已变化，不能作废: " + inst.getBarcode());
+        }
         inst.setStatus("voided");
-        instanceMapper.updateById(inst);
         instanceMapper.deleteById(inst.getId());
         if (inst.getRecycleItemId() != null) {
             CssdRecycleItem ri = recycleItemMapper.selectById(inst.getRecycleItemId());
             if (ri != null) {
-                ri.setPackedQty(Math.max(0, (ri.getPackedQty() == null ? 0 : ri.getPackedQty()) - 1));
-                recycleItemMapper.updateById(ri);
+                int packed = ri.getPackedQty() == null ? 0 : ri.getPackedQty();
+                int next = Math.max(0, packed - 1);
+                LambdaUpdateWrapper<CssdRecycleItem> qtyUw = new LambdaUpdateWrapper<CssdRecycleItem>()
+                        .eq(CssdRecycleItem::getId, ri.getId())
+                        .set(CssdRecycleItem::getPackedQty, next);
+                if (ri.getPackedQty() == null) {
+                    qtyUw.isNull(CssdRecycleItem::getPackedQty);
+                } else {
+                    qtyUw.eq(CssdRecycleItem::getPackedQty, ri.getPackedQty());
+                }
+                int qtyUpdated = recycleItemMapper.update(null, qtyUw);
+                if (qtyUpdated != 1) {
+                    throw new BizException("回收明细已配数量已变化，不能作废");
+                }
+                ri.setPackedQty(next);
             }
         }
         return inst;
@@ -1203,6 +1298,20 @@ public class RecycleWashPackService {
             }
         }
         return out;
+    }
+
+    private void requireRecyclable(CssdPackInstance inst) {
+        String status = inst.getStatus() == null ? "" : inst.getStatus();
+        if ("recycled".equals(status) || "voided".equals(status)) {
+            throw new BizException("当前状态不得回收: " + inst.getBarcode());
+        }
+        boolean afterIssue = List.of("distributed", "received", "pre_checked", "used", "expired", "recalled").contains(status);
+        boolean expiredStock = ("stored".equals(status) || "released".equals(status))
+                && inst.getExpireDate() != null
+                && inst.getExpireDate().isBefore(LocalDate.now());
+        if (!afterIssue && !expiredStock) {
+            throw new BizException("当前状态不得回收: " + inst.getBarcode());
+        }
     }
 
     private static String str(Object o) {

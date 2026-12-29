@@ -2,6 +2,7 @@ package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cssd.common.BizException;
 import com.cssd.common.PageQuery;
@@ -212,7 +213,16 @@ public class RecallService {
         if (recall.getFinalHandle() == null || recall.getFinalHandle().isBlank()) {
             recall.setFinalHandle("待评估后重处理或报废");
         }
-        recallMapper.updateById(recall);
+        int submitted = recallMapper.update(null, new LambdaUpdateWrapper<CssdRecall>()
+                .eq(CssdRecall::getId, recall.getId())
+                .eq(CssdRecall::getRecallStatus, "draft")
+                .set(CssdRecall::getPackQty, recall.getPackQty())
+                .set(CssdRecall::getRecallStatus, "processing")
+                .set(CssdRecall::getRecalledAt, recall.getRecalledAt())
+                .set(CssdRecall::getFinalHandle, recall.getFinalHandle()));
+        if (submitted != 1) {
+            throw new BizException("仅草稿召回可确认发起");
+        }
         addLog(recall, first(recall.getDutyDeptName(), "供应中心"), "发起召回");
         fillDisplay(recall);
         return recall;
@@ -292,14 +302,24 @@ public class RecallService {
             throw new BizException("该召回单已闭环");
         }
         LoginUser user = support.user();
-        recall.setRecallStatus("closed");
         if (recall.getFinalHandle() == null || recall.getFinalHandle().isBlank()) {
             recall.setFinalHandle("待评估后重处理或报废");
         }
+        int closed = recallMapper.update(null, new LambdaUpdateWrapper<CssdRecall>()
+                .eq(CssdRecall::getId, recall.getId())
+                .ne(CssdRecall::getRecallStatus, "closed")
+                .set(CssdRecall::getRecallStatus, "closed")
+                .set(CssdRecall::getFinalHandle, recall.getFinalHandle())
+                .set(CssdRecall::getUpdatedBy, user.getStaffId())
+                .set(CssdRecall::getUpdatedByNo, user.getStaffNo())
+                .set(CssdRecall::getUpdatedByName, user.getStaffName()));
+        if (closed != 1) {
+            throw new BizException("该召回单已闭环");
+        }
+        recall.setRecallStatus("closed");
         recall.setUpdatedBy(user.getStaffId());
         recall.setUpdatedByNo(user.getStaffNo());
         recall.setUpdatedByName(user.getStaffName());
-        recallMapper.updateById(recall);
         addLog(recall, first(recall.getDutyDeptName(), "供应中心"), "确认召回完成");
         fillDisplay(recall);
         return recall;
@@ -324,18 +344,35 @@ public class RecallService {
         }
         LoginUser user = support.user();
         String fromDept = first(item.getLocDeptName(), inst.getLocDeptName());
-        item.setItemStatus("isolated");
-        item.setReturnedAt(support.now());
-        item.setReturnedByName(user.getStaffName());
-        item.setLocDeptName("供应中心");
-        itemMapper.updateById(item);
+        OffsetDateTime now = support.now();
+        int itemUpdated = itemMapper.update(null, new LambdaUpdateWrapper<CssdRecallItem>()
+                .eq(CssdRecallItem::getId, item.getId())
+                .and(w -> w.isNull(CssdRecallItem::getReturnedAt))
+                .set(CssdRecallItem::getItemStatus, "isolated")
+                .set(CssdRecallItem::getReturnedAt, now)
+                .set(CssdRecallItem::getReturnedByName, user.getStaffName())
+                .set(CssdRecallItem::getLocDeptName, "供应中心"));
+        if (itemUpdated != 1) {
+            throw new BizException("该包已收回");
+        }
+        int instUpdated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .eq(CssdPackInstance::getStatus, "recalled")
+                .set(CssdPackInstance::getIsolateFlag, 1)
+                .set(CssdPackInstance::getIsolateAt, now)
+                .set(CssdPackInstance::getIsolateStaffId, user.getStaffId())
+                .set(CssdPackInstance::getIsolateStaffNo, user.getStaffNo())
+                .set(CssdPackInstance::getIsolateStaffName, user.getStaffName())
+                .set(CssdPackInstance::getLocDeptName, "供应中心"));
+        if (instUpdated != 1) {
+            throw new BizException("包状态已变化，不能确认收回: " + inst.getBarcode());
+        }
         inst.setIsolateFlag(1);
-        inst.setIsolateAt(support.now());
+        inst.setIsolateAt(now);
         inst.setIsolateStaffId(user.getStaffId());
         inst.setIsolateStaffNo(user.getStaffNo());
         inst.setIsolateStaffName(user.getStaffName());
         inst.setLocDeptName("供应中心");
-        instanceMapper.updateById(inst);
         addLog(recall, first(fromDept, "供应中心"), "确认停用并退回");
         return inst;
     }
@@ -457,13 +494,25 @@ public class RecallService {
 
     public void isolatePack(CssdPackInstance inst) {
         LoginUser user = support.user();
+        OffsetDateTime now = support.now();
+        int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .in(CssdPackInstance::getStatus, RECALLABLE)
+                .set(CssdPackInstance::getStatus, "recalled")
+                .set(CssdPackInstance::getIsolateFlag, 1)
+                .set(CssdPackInstance::getIsolateAt, now)
+                .set(CssdPackInstance::getIsolateStaffId, user.getStaffId())
+                .set(CssdPackInstance::getIsolateStaffNo, user.getStaffNo())
+                .set(CssdPackInstance::getIsolateStaffName, user.getStaffName()));
+        if (updated != 1) {
+            throw new BizException("包状态已变化，不能召回: " + inst.getBarcode());
+        }
         inst.setStatus("recalled");
         inst.setIsolateFlag(1);
-        inst.setIsolateAt(support.now());
+        inst.setIsolateAt(now);
         inst.setIsolateStaffId(user.getStaffId());
         inst.setIsolateStaffNo(user.getStaffNo());
         inst.setIsolateStaffName(user.getStaffName());
-        instanceMapper.updateById(inst);
     }
 
     public void addLog(CssdRecall recall, String deptName, String actionText) {

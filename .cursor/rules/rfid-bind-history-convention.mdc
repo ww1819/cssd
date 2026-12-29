@@ -1,0 +1,15 @@
+---
+description: RFID 绑定与改绑必须留流水，条码始终可兜底
+alwaysApply: true
+---
+
+# RFID 绑定履历
+
+Web 打印写入或改绑 RFID 时：
+
+1. 绑定流水写入 `cssd_rfid_bind_log`，含包实例、UID、操作人、时间、成功或失败原因。
+2. 禁止静默改绑。改绑须有权限，并保留原绑定痕迹。
+3. 写入失败时二维码打印仍可成功，实例可无 RFID 继续流转，允许重打重写。
+4. 条码始终可兜底。PDA 不做绑卡主入口。
+
+详见 `docs/xdzs-requirements.md` §1.11。
