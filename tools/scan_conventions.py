@@ -43,6 +43,21 @@ def scan_sql_sync() -> None:
     for name in sorted(set(docs) & set(mig)):
         if sha(docs[name]) != sha(mig[name]):
             add("P1", "SQL-SYNC-003", f"同名脚本内容不一致: {name}")
+    versions = []
+    for name in mig:
+        matched = re.match(r"V(\d+)__", name)
+        if matched:
+            versions.append(int(matched.group(1)))
+    if versions:
+        missing_nums = [i for i in range(1, max(versions) + 1) if i not in set(versions)]
+        if missing_nums:
+            add("P1", "SQL-SYNC-004", "Flyway 版本号不连续: " + ", ".join(f"V{n}" for n in missing_nums))
+    extra_docs = sorted(p.name for p in DOCS_SQL.iterdir() if p.is_file() and p.suffix.lower() == ".sql" and p.name not in docs)
+    extra_mig = sorted(p.name for p in MIGRATION.iterdir() if p.is_file() and p.suffix.lower() == ".sql" and p.name not in mig)
+    if extra_docs:
+        add("P2", "SQL-SYNC-005", "docs/sql/pgsql 存在非 V 编号脚本: " + ", ".join(extra_docs))
+    if extra_mig:
+        add("P2", "SQL-SYNC-006", "Flyway 目录存在非 V 编号脚本: " + ", ".join(extra_mig))
 
 
 def scan_sql_pk() -> None:

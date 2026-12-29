@@ -7,6 +7,8 @@ import com.cssd.infra.entity.CssdApplyItem;
 import com.cssd.infra.entity.CssdDistBill;
 import com.cssd.infra.entity.CssdDistItem;
 import com.cssd.infra.entity.CssdPackInstance;
+import com.cssd.infra.entity.CssdUseCheck;
+import com.cssd.infra.entity.CssdUseCheckItem;
 import com.cssd.infra.mapper.CssdApplyBillMapper;
 import com.cssd.infra.mapper.CssdApplyItemMapper;
 import com.cssd.infra.mapper.CssdCartMapper;
@@ -62,7 +64,8 @@ class DistUseServiceGuardTest {
 
     @BeforeAll
     static void initMybatis() {
-        MpTableInfo.init(CssdApplyItem.class, CssdPackInstance.class, CssdDistBill.class, CssdApplyBill.class);
+        MpTableInfo.init(CssdApplyItem.class, CssdPackInstance.class, CssdDistBill.class, CssdApplyBill.class,
+                CssdUseCheck.class, CssdUseCheckItem.class);
     }
 
     @BeforeEach
@@ -258,6 +261,63 @@ class DistUseServiceGuardTest {
 
         BizException ex = assertThrows(BizException.class, () -> service.submitDraftApply("apply-1"));
         assertEquals("仅未提交单据可提交", ex.getMessage());
+    }
+
+    @Test
+    void confirmUseRegRejectsExpiredPack() {
+        CssdApplyBill apply = new CssdApplyBill();
+        apply.setId("apply-1");
+        apply.setOrgId("org-1");
+        when(applyBillMapper.selectById("apply-1")).thenReturn(apply);
+        CssdUseCheck chk = new CssdUseCheck();
+        chk.setId("chk-1");
+        chk.setOrgId("org-1");
+        chk.setCheckStatus("draft");
+        when(useCheckMapper.selectOne(any())).thenReturn(chk);
+        CssdUseCheckItem item = new CssdUseCheckItem();
+        item.setCheckId("chk-1");
+        item.setInstanceId("inst-1");
+        when(useCheckItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(support.user()).thenReturn(user);
+        when(support.now()).thenReturn(OffsetDateTime.now());
+        when(useCheckMapper.update(any(), any())).thenReturn(1);
+        CssdPackInstance inst = storedPack();
+        inst.setStatus("received");
+        when(instanceMapper.selectById("inst-1")).thenReturn(inst);
+        when(support.isExpired(inst)).thenReturn(true);
+
+        BizException ex = assertThrows(BizException.class, () -> service.confirmUseReg("apply-1", Map.of()));
+        assertEquals("过期包不得确认使用: PK-001", ex.getMessage());
+        verify(instanceMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void confirmUseRegRejectsIsolatedPack() {
+        CssdApplyBill apply = new CssdApplyBill();
+        apply.setId("apply-1");
+        apply.setOrgId("org-1");
+        when(applyBillMapper.selectById("apply-1")).thenReturn(apply);
+        CssdUseCheck chk = new CssdUseCheck();
+        chk.setId("chk-1");
+        chk.setOrgId("org-1");
+        chk.setCheckStatus("draft");
+        when(useCheckMapper.selectOne(any())).thenReturn(chk);
+        CssdUseCheckItem item = new CssdUseCheckItem();
+        item.setCheckId("chk-1");
+        item.setInstanceId("inst-1");
+        when(useCheckItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(support.user()).thenReturn(user);
+        when(support.now()).thenReturn(OffsetDateTime.now());
+        when(useCheckMapper.update(any(), any())).thenReturn(1);
+        CssdPackInstance inst = storedPack();
+        inst.setStatus("received");
+        inst.setIsolateFlag(1);
+        when(instanceMapper.selectById("inst-1")).thenReturn(inst);
+        when(support.isExpired(inst)).thenReturn(false);
+
+        BizException ex = assertThrows(BizException.class, () -> service.confirmUseReg("apply-1", Map.of()));
+        assertEquals("隔离包不得确认使用: PK-001", ex.getMessage());
+        verify(instanceMapper, never()).update(any(), any());
     }
 
     private void stubIssueBill() {

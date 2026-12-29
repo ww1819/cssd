@@ -38,7 +38,7 @@ Docker Desktop 须处于运行状态。首次拉镜像和下载 Maven 依赖会�
 | RabbitMQ | `localhost:5672` | 仅 `docker` profile 连接 |
 | RabbitMQ 管理台 | http://localhost:15672 | 用户 / 密码 `guest` / `guest` |
 
-业务表在 schema `cssd`。Flyway 迁移历史写在 `public`。启动时自动执行当前全部迁移脚本（现为 `V1`～`V73`：建表、索引、字典、演示主数据及后续结构变更），无需手工导入 `docs/sql/pgsql/`。文档目录须与 `backend/cssd-app/src/main/resources/db/migration` 同名同内容。
+业务表在 schema `cssd`。Flyway 迁移历史写在 `public`。启动时自动执行当前全部迁移脚本（现为 `V1`～`V73`：建表、索引、字典、演示主数据及后续结构变更），无需手工导入 `docs/sql/pgsql/`。文档目录须与 `backend/cssd-app/src/main/resources/db/migration` 同名同内容。版本目录见 [`docs/sql/README.md`](./sql/README.md)。核对：`python tools/check_sql_sync.py`。
 
 演示账号密码都是 `123456`。库里先存 `PLAIN:123456`，应用第一次启动时由 `PasswordHashSeeder` 转成 BCrypt，之后用明文登录。
 
