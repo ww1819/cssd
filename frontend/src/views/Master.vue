@@ -4709,7 +4709,7 @@ const sysConfigTree = [
 const sysConfigSeed = {
   basic: [
     { code: '01', name: '默认院区编码', value1: '', value2: '' },
-    { code: '02', name: '系统标题', value1: '消毒供应追溯系统', value2: '' }
+    { code: '02', name: '系统标题', value1: '消毒供应追溯系统软件', value2: '' }
   ],
   expire: [
     { code: '01', name: '近效期天数', value1: '7', value2: '天' },

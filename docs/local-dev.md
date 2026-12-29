@@ -53,17 +53,18 @@ Docker Desktop 须处于运行状态。首次拉镜像和下载 Maven 依赖会�
 | CL001 | 孙护士 | 临床 |
 | SG001 | 周医师 | 术者 |
 
-一期 HIS、RFID、设备协议均为 Mock。登录后 JWT 有效 12 小时，密钥可用环境变量 `CSSD_JWT_SECRET` 覆盖（至少 32 字节）。
+一期 HIS、RFID、设备协议均为 Mock。登录后 JWT 有效 12 小时。启动后端前须设置环境变量 `CSSD_JWT_SECRET`，长度至少 32 字节。`scripts/start-backend.ps1` 在未设置时写入本地开发密钥。
 
 ## 3. 方式 A：整栈容器
 
-在 `cssd/` 目录：
+在 `cssd/` 目录先设置 JWT 密钥，再启动：
 
 ```powershell
+$env:CSSD_JWT_SECRET = 'cssd-local-dev-jwt-secret-32bytes'
 docker compose up --build
 ```
 
-后台运行：
+后台运行（同一终端须已设置 `CSSD_JWT_SECRET`）：
 
 ```powershell
 docker compose up --build -d
@@ -153,7 +154,7 @@ $env:CSSD_JAVA_HOME = 'D:\path\to\jdk-17'
 .\scripts\start-backend.ps1
 ```
 
-IDE 运行主类 `com.cssd.CssdApplication`，工作目录可用 `cssd/backend`，JDK 17。默认连 `localhost:5432`，用户密码 `cssd` / `cssd`。
+IDE 运行主类 `com.cssd.CssdApplication`，工作目录可用 `cssd/backend`，JDK 17。默认连 `localhost:5432`，用户密码 `cssd` / `cssd`。须同时设置 `CSSD_JWT_SECRET`。直接执行 `mvn spring-boot:run` 时也要先设置该变量。
 
 看到 Flyway 迁移成功，以及 `encoded N demo passwords`（仅首次），再访问：
 
@@ -196,7 +197,7 @@ npm run dev
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | 仅 docker profile |
 | `RABBIT_HOST` / `RABBIT_PORT` | `localhost` / `5672` | 仅 docker profile |
 | `RABBIT_USER` / `RABBIT_PASSWORD` | `guest` / `guest` | |
-| `CSSD_JWT_SECRET` | 开发用内置密钥 | 本地可保持默认 |
+| `CSSD_JWT_SECRET` | （必填） | 至少 32 字节。未设置时后端拒绝启动 |
 | `SPRING_PROFILES_ACTIVE` | （空，即默认） | 整栈容器为 `docker` |
 
 在本机同时连 Redis 和 RabbitMQ（三个容器都已映射到 localhost）：
@@ -247,7 +248,7 @@ curl -X POST http://localhost:8081/api/auth/login -H "Content-Type: application/
 设置 `$env:CSSD_JAVA_HOME` 指向本机 JDK 17 根目录后再跑脚本；不要改用 JDK 8。Maven 若仍指向 JDK 8，会出现「无效的目标发行版: 17」。
 
 **改了后端代码，浏览器仍是旧接口**  
-方式 B 重启 `spring-boot:run`。方式 A 执行 `docker compose up --build -d backend`。前端静态资源同理，方式 A 需重建 `frontend`。
+方式 B 重启 `spring-boot:run`，并确认已设置 `CSSD_JWT_SECRET`。方式 A 执行 `docker compose up --build -d backend`。前端静态资源同理，方式 A 需重建 `frontend`。
 
 **想看队列**  
 整栈或本机 `docker` profile 下打开 http://localhost:15672 ，`guest` / `guest`。默认 profile 不向 RabbitMQ 发消息。

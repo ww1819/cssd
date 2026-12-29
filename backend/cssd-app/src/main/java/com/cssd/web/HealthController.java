@@ -12,10 +12,10 @@ public class HealthController {
     public ApiResult<Map<String, String>> health() {
         return ApiResult.ok(Map.of(
                 "status", "UP",
-                "name", "消毒供应追溯系统",
-                "version", "1.0.0",
+                "name", "消毒供应追溯系统软件",
+                "version", "V1.0",
                 "build", "一期",
-                "backend", "1.0.0-SNAPSHOT"
+                "backend", "V1.0"
         ));
     }
 }

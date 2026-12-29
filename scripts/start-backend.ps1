@@ -14,7 +14,11 @@ $env:Path = "$env:JAVA_HOME\bin;" + ($env:Path -split ';' | Where-Object { $_ -a
 Write-Host "JAVA_HOME=$env:JAVA_HOME"
 & "$env:JAVA_HOME\bin\java.exe" -version
 Set-Location $PSScriptRoot\..\backend
-Write-Host 'Starting cssd-app on :8080 (need PostgreSQL cssd/cssd @ localhost:5432)'
+if (-not $env:CSSD_JWT_SECRET -or $env:CSSD_JWT_SECRET.Length -lt 32) {
+  $env:CSSD_JWT_SECRET = 'cssd-local-dev-jwt-secret-32bytes'
+  Write-Host 'CSSD_JWT_SECRET not set; using local development secret'
+}
+Write-Host 'Starting cssd-app on :8081 (need PostgreSQL cssd/cssd @ localhost:5432)'
 # -am 会把 spring-boot:run 误加到 parent；先安装依赖，再只对 cssd-app 跑 run
 mvn -DskipTests install "-pl" cssd-app "-am" "-Dspring-boot.repackage.skip=true"
 mvn -DskipTests spring-boot:run "-pl" cssd-app

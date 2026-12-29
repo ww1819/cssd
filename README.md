@@ -19,6 +19,7 @@
 本地开发与整栈部署步骤、端口、环境变量和验收见 [`docs/local-dev.md`](docs/local-dev.md)。
 
 ```bash
+# 先设置 CSSD_JWT_SECRET，长度至少 32 字节
 docker compose up --build
 ```
 
@@ -39,4 +40,4 @@ docker compose up --build
 
 工位大厅可点「一键演示闭环」，再在「追溯查询」输入返回的条码。
 
-本地开发：先起 Postgres/Redis/Rabbit，再 `mvn -f backend/pom.xml spring-boot:run -pl cssd-app -am`，前端 `npm install && npm run dev`（Vite 代理 `/api` → 8081）。
+本地开发：先起 Postgres/Redis/Rabbit，再设置 `CSSD_JWT_SECRET`（至少 32 字节）后执行 `mvn -f backend/pom.xml spring-boot:run -pl cssd-app -am`，前端 `npm install && npm run dev`（Vite 代理 `/api` → 8081）。也可用 `scripts/start-backend.ps1`。

@@ -249,7 +249,7 @@ public class OrgAdminInitService {
                 .last("limit 1"));
         if (acc == null) {
             if (pwd == null || pwd.isBlank()) {
-                pwd = staff.getStaffNo() == null || staff.getStaffNo().isBlank() ? "123456" : staff.getStaffNo().trim();
+                pwd = defaultPassword(staff);
             }
             acc = new CssdAuthAccount();
             acc.setId(IdUtils.uuid7());
@@ -330,7 +330,7 @@ public class OrgAdminInitService {
         String whJson = toMenuAuthJson(warehouses);
         CssdAuthAccount acc = findAccountByStaffId(staff.getId());
         if (acc == null) {
-            String pwd = staff.getStaffNo() == null || staff.getStaffNo().isBlank() ? "123456" : staff.getStaffNo();
+            String pwd = defaultPassword(staff);
             acc = new CssdAuthAccount();
             acc.setId(IdUtils.uuid7());
             acc.setStaffId(staff.getId());
@@ -419,5 +419,12 @@ public class OrgAdminInitService {
             }
         }
         throw new BizException(500, "无法分配管理员账号");
+    }
+
+    private String defaultPassword(CssdStaff staff) {
+        if (staff.getStaffNo() == null || staff.getStaffNo().isBlank()) {
+            throw new BizException("工号不能为空，无法创建登录账号");
+        }
+        return staff.getStaffNo().trim();
     }
 }

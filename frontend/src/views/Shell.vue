@@ -3,9 +3,9 @@
     <el-aside :width="asideWidth" class="aside" :class="{ collapsed: asideCollapsed }">
       <div class="logo">
         <span class="logo-mark" aria-hidden="true">
-          <img class="logo-img" src="/aisipute-icon.ico" alt="CSSD" width="28" height="28" />
+          <img class="logo-img" src="/cssd-icon.ico" alt="CSSD" width="28" height="28" />
         </span>
-        <span v-show="!asideCollapsed" class="logo-text">消毒供应追溯系统</span>
+        <span v-show="!asideCollapsed" class="logo-text">消毒供应追溯系统软件</span>
       </div>
       <nav class="nav">
         <div
@@ -311,9 +311,9 @@ onMounted(() => {
   initOrgContext()
 })
 
-const FE_VERSION = '1.0.0'
+const FE_VERSION = 'V1.0'
 const about = ref({
-  name: '消毒供应追溯系统',
+  name: '消毒供应追溯系统软件',
   version: FE_VERSION,
   frontend: FE_VERSION,
   backend: '—',
@@ -328,7 +328,7 @@ async function loadAbout() {
     const body = await raw.json()
     const d = body?.data || {}
     about.value = {
-      name: d.name || '消毒供应追溯系统',
+      name: d.name || '消毒供应追溯系统软件',
       version: d.version || FE_VERSION,
       frontend: FE_VERSION,
       backend: d.backend || d.version || '—',
@@ -1005,7 +1005,7 @@ function logout() {
 .logo-text {
   font-family: "Segoe UI Semibold", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-weight: 650;
-  font-size: 17px;
+  font-size: 15px;
   letter-spacing: 0.02em;
   line-height: 28px;
   color: var(--brand-dark);
