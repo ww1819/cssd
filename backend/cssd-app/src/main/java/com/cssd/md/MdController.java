@@ -148,15 +148,16 @@ public class MdController {
         return ApiResult.ok(campusMapper.selectPage(new Page<>(q.getPage(), q.getSize()), w));
     }
 
+    /** 组织机构新增/修改仅超级管理员 ADMIN 可操作 */
+    private void requirePlatformAdmin() {
+        if (!orgScope.isPlatform()) {
+            throw new com.cssd.common.BizException(403, "仅超级管理员可维护组织机构");
+        }
+    }
+
     @PostMapping("/campuses")
     public ApiResult<CssdCampus> saveCampus(@RequestBody CssdCampus e) {
-        String scope = scopedOrgId();
-        if (scope != null) {
-            // 机构账号仅可改本机构，不可新增其他机构
-            if (e.getId() == null || e.getId().isBlank() || !scope.equals(e.getId())) {
-                throw new com.cssd.common.BizException(403, "无权维护其他组织机构");
-            }
-        }
+        requirePlatformAdmin();
         e.setNamePinyin(PinyinCodeUtil.initials(e.getCampusName()));
         e.setOrgId(null);
         return ApiResult.ok(upsert(campusMapper, e, "campus"));
@@ -164,10 +165,8 @@ public class MdController {
 
     @DeleteMapping("/campuses/{id}")
     public ApiResult<Void> delCampus(@PathVariable String id) {
+        requirePlatformAdmin();
         requireOrgAccess(id);
-        if (scopedOrgId() != null) {
-            throw new com.cssd.common.BizException(403, "机构账号不可删除组织机构");
-        }
         campusMapper.deleteById(id);
         return ApiResult.ok();
     }
@@ -175,6 +174,7 @@ public class MdController {
     /** 保存组织机构菜单授权（并同步到机构管理员账号，否则登录侧栏仍读旧 menu_auth） */
     @PutMapping("/campuses/{id}/menu-auth")
     public ApiResult<?> saveCampusMenuAuth(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        requirePlatformAdmin();
         requireOrgAccess(id);
         CssdCampus campus = campusMapper.selectById(id);
         if (campus == null || (campus.getOrgId() != null && !campus.getOrgId().isBlank())) {
@@ -192,10 +192,7 @@ public class MdController {
     /** 组织机构初始化：生成管理员账号 cssd_01 / cssd_02…（密码同账号），并绑定菜单授权 */
     @PostMapping("/campuses/{id}/init-admin")
     public ApiResult<?> initCampusAdmin(@PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
-        // 仅平台账号可初始化机构
-        if (scopedOrgId() != null) {
-            throw new com.cssd.common.BizException(403, "机构账号不可执行初始化");
-        }
+        requirePlatformAdmin();
         @SuppressWarnings("unchecked")
         List<String> menuKeys = body == null ? null : (List<String>) body.get("menuKeys");
         return ApiResult.ok(orgAdminInitService.initAdmin(id, menuKeys));

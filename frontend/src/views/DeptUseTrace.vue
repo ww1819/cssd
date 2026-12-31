@@ -104,13 +104,13 @@
             <el-table-column type="index" label="序号" width="64" align="center" :index="rowIndex" fixed />
             <el-table-column prop="useDate" label="使用日期" min-width="110" align="center" />
             <el-table-column prop="applyBillNo" label="申领单号" min-width="140" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="deptName" label="使用科室" min-width="100" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="patientName" label="患者姓名" min-width="100" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="patientNo" label="住院号" min-width="100" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="surgeryName" label="手术名称" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="surgeryRoom" label="手术间" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="barcode" label="包条码" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="templateName" label="包名称" min-width="120" show-overflow-tooltip />
+            <el-table-column prop="deptName" label="使用科室" min-width="118" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="patientName" label="患者姓名" min-width="118" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="patientNo" label="住院号" min-width="120" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="surgeryName" label="手术名称" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="surgeryRoom" label="手术间" min-width="130" show-overflow-tooltip />
+            <el-table-column prop="barcode" label="包条码" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="templateName" label="包名称" min-width="140" show-overflow-tooltip />
             <el-table-column prop="sterBatch" label="灭菌批次" min-width="140" show-overflow-tooltip />
             <el-table-column prop="expireDate" label="失效日期" min-width="110" align="center" />
             <el-table-column label="追溯结果" min-width="120" align="center">
@@ -653,6 +653,14 @@ onMounted(async () => {
   font-weight: 700;
   border-right: 1px solid #adc6ff !important;
   border-bottom: 1px solid #91caff !important;
+}
+.detail-table :deep(.el-table__header .cell),
+.detail-table :deep(.el-table__body .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+  word-break: keep-all;
+  line-height: 22px;
 }
 .detail-table :deep(.el-table-column--selection .cell) {
   display: flex;

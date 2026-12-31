@@ -1,68 +1,80 @@
 <template>
-  <div class="page md-page" :class="{ 'md-page--compact': active === 'templates' || active === 'devices' }">
-    <!-- 组织机构 -->
+  <div class="page md-page" :class="{ 'md-page--compact': active === 'org' || active === 'templates' || active === 'devices' }">
+    <!-- 组织机构（布局对齐常规回收） -->
     <template v-if="active === 'org'">
-      <div ref="orgPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="orgKeyword"
-            clearable
-            placeholder="搜索编码 / 名称 / 拼音"
-            class="toolbar-search"
-          @keyup.enter="searchOrg"
-          @clear="searchOrg"
-        />
-        <el-button v-if="isPlatformAdmin" type="primary" class="toolbar-btn" :icon="Plus" @click="openOrgCreate">新增</el-button>
-        <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchOrg">搜索</el-button>
-        <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadOrg">刷新</el-button>
+      <div ref="orgPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchOrg">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="orgKeyword"
+                clearable
+                placeholder="搜索编码 / 名称 / 拼音"
+                class="md-search-input"
+                @keyup.enter="searchOrg"
+                @clear="searchOrg"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchOrg">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetOrgQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="orgTableRef"
-            v-loading="orgLoading"
-            :data="orgRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="orgRowClassName"
-            @selection-change="onOrgSelectionChange"
-            @row-dblclick="onOrgRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="orgIndex" />
-            <el-table-column prop="campusCode" label="机构编码" min-width="120" sortable />
-            <el-table-column prop="campusName" label="机构名称" min-width="160" sortable />
-            <el-table-column prop="orgCode" label="机构代码" min-width="120" sortable />
-            <el-table-column prop="socialCreditCode" label="社会统一信用代码" min-width="180" />
-            <el-table-column prop="address" label="地址" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="contactName" label="联系人" min-width="100" />
-            <el-table-column prop="contactPhone" label="联系电话" min-width="120" />
-            <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" :width="isPlatformAdmin ? 330 : 200" fixed="right" align="center" header-align="center" class-name="org-ops-col">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="primary" plain size="small" @click="openOrgView(row)">查看</el-button>
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openOrgEdit(row)">修改</el-button>
-                  <template v-if="isPlatformAdmin">
-                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteOrgRow(row)">删除</el-button>
-                    <el-button class="org-ops-btn" type="warning" plain size="small" @click="openOrgAuth(row)">授权</el-button>
-                    <el-button class="org-ops-btn" type="info" plain size="small" @click="initOrgRow(row)">初始化</el-button>
-                  </template>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button v-if="isPlatformAdmin" type="primary" :icon="Plus" @click="openOrgCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadOrg">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="orgPage"
-            v-model:page-size="orgPageSize"
-            :total="orgTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadOrg"
-            @size-change="onOrgPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="orgTableRef"
+              v-loading="orgLoading"
+              :data="orgRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="orgRowClassName"
+              @selection-change="onOrgSelectionChange"
+              @row-dblclick="onOrgRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="orgIndex" />
+              <el-table-column prop="campusCode" label="机构编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="campusName" label="机构名称" min-width="160" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="orgCode" label="机构代码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="socialCreditCode" label="社会统一信用代码" min-width="180" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="address" label="地址" min-width="180" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="contactName" label="联系人" min-width="100" header-align="center" />
+              <el-table-column prop="contactPhone" label="联系电话" min-width="120" header-align="center" />
+              <el-table-column prop="remark" label="备注" min-width="140" header-align="center" show-overflow-tooltip />
+              <el-table-column label="操作" :width="isPlatformAdmin ? 330 : 90" fixed="right" align="center" header-align="center" class-name="org-ops-col">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="primary" plain size="small" @click="openOrgView(row)">查看</el-button>
+                    <template v-if="isPlatformAdmin">
+                      <el-button class="org-ops-btn" type="success" plain size="small" @click="openOrgEdit(row)">修改</el-button>
+                      <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteOrgRow(row)">删除</el-button>
+                      <el-button class="org-ops-btn" type="warning" plain size="small" @click="openOrgAuth(row)">授权</el-button>
+                      <el-button class="org-ops-btn" type="info" plain size="small" @click="initOrgRow(row)">初始化</el-button>
+                    </template>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="orgPage"
+              v-model:page-size="orgPageSize"
+              :total="orgTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadOrg"
+              @size-change="onOrgPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="orgDrawerVisible"
@@ -3402,7 +3414,49 @@ const authMenuTreeFull = [
       { id: 'cost-ledger', label: '核算台账' }
     ]
   },
-  { id: 'report', label: '报表统计管理' },
+  {
+    id: 'report',
+    label: '报表统计管理',
+    children: [
+      {
+        id: 'report-infection',
+        label: '院感质量类',
+        children: [
+          { id: 'report-quality-monitor', label: '质量监测汇总报表' },
+          { id: 'report-adverse-summary', label: '不良事件汇总报表' },
+          { id: 'report-implant-trace', label: '植入物汇总追溯报表' },
+          { id: 'report-sterile-sample', label: '无菌物品质量抽查汇总表' }
+        ]
+      },
+      {
+        id: 'report-perf',
+        label: '绩效工作量类',
+        children: [
+          { id: 'report-staff-workload', label: '人员工作量汇总报表' },
+          { id: 'report-dept-consume', label: '科室领用消耗汇总报表' },
+          { id: 'report-ster-load', label: '灭菌负荷汇总报表' }
+        ]
+      },
+      {
+        id: 'report-cost-bill',
+        label: '成本-计费类',
+        children: [
+          { id: 'report-dept-charge-summary', label: '科室计费汇总报表' },
+          { id: 'report-cost-compose', label: '成本构成汇总分析报表' },
+          { id: 'report-cost-diff', label: '成本差异分析报表' }
+        ]
+      },
+      {
+        id: 'report-ops',
+        label: '全院汇总运营类',
+        children: [
+          { id: 'report-reuse-flow', label: '全院复用器械流转汇总报表' },
+          { id: 'report-sterile-stock-warn', label: '无菌库存预警汇总报表' },
+          { id: 'report-external-summary', label: '外来器械汇总报表' }
+        ]
+      }
+    ]
+  },
   { id: 'trace', label: '追溯查询' },
   { id: 'alerts', label: '告警与召回' },
   {
@@ -3459,6 +3513,26 @@ function filterAuthMenuTree(nodes, allowedKeys) {
     allowed.add('cost-workload')
     allowed.add('cost-report')
     allowed.add('cost-ledger')
+  }
+  if (allowed.has('report') || allowed.has('report-infection') || allowed.has('report-perf') || allowed.has('report-cost-bill') || allowed.has('report-ops')) {
+    allowed.add('report')
+    allowed.add('report-infection')
+    allowed.add('report-quality-monitor')
+    allowed.add('report-adverse-summary')
+    allowed.add('report-implant-trace')
+    allowed.add('report-sterile-sample')
+    allowed.add('report-perf')
+    allowed.add('report-staff-workload')
+    allowed.add('report-dept-consume')
+    allowed.add('report-ster-load')
+    allowed.add('report-cost-bill')
+    allowed.add('report-dept-charge-summary')
+    allowed.add('report-cost-compose')
+    allowed.add('report-cost-diff')
+    allowed.add('report-ops')
+    allowed.add('report-reuse-flow')
+    allowed.add('report-sterile-stock-warn')
+    allowed.add('report-external-summary')
   }
   if (allowed.has('ster') || allowed.has('dept-replenish')) allowed.add('ster-dist')
   const hasDeptMenu = allowed.has('dept-mgmt') || allowed.has('dept-recv') || allowed.has('clinical')
@@ -3556,6 +3630,10 @@ function searchOrg() {
   orgPage.value = 1
   loadOrg()
 }
+function resetOrgQuery() {
+  orgKeyword.value = ''
+  searchOrg()
+}
 function onOrgPageSizeChange() {
   orgPage.value = 1
   loadOrg()
@@ -3584,11 +3662,19 @@ function fillOrgForm(row) {
   orgForm.remark = row?.remark || ''
 }
 function openOrgCreate() {
+  if (!isPlatformAdmin.value) {
+    ElMessage.warning('仅超级管理员可维护组织机构')
+    return
+  }
   orgDialogMode.value = 'create'
   resetOrgForm()
   orgDrawerVisible.value = true
 }
 function openOrgEdit(row) {
+  if (!isPlatformAdmin.value) {
+    openOrgView(row)
+    return
+  }
   orgDialogMode.value = 'edit'
   fillOrgForm(row)
   orgDrawerVisible.value = true
@@ -3709,6 +3795,10 @@ function openMenuAuth(kind, row, label, presetKeys, allowedKeys, scopeAuth) {
   authDialogVisible.value = true
 }
 async function openOrgAuth(row) {
+  if (!isPlatformAdmin.value) {
+    ElMessage.warning('仅超级管理员可维护组织机构')
+    return
+  }
   let keys = parseMenuAuthField(row.menuAuth)
   if (!keys.length) {
     try {
@@ -3867,6 +3957,10 @@ function resetOrgForm() {
 }
 async function submitOrgForm() {
   if (orgDialogMode.value === 'view') return
+  if (!isPlatformAdmin.value) {
+    ElMessage.warning('仅超级管理员可维护组织机构')
+    return
+  }
   const form = orgFormRef.value
   if (!form) return
   await form.validate(async (ok) => {
@@ -3895,6 +3989,10 @@ async function submitOrgForm() {
   })
 }
 async function deleteOrgRow(row) {
+  if (!isPlatformAdmin.value) {
+    ElMessage.warning('仅超级管理员可维护组织机构')
+    return
+  }
   try {
     await ElMessageBox.confirm(`确认删除组织机构「${row.campusCode} ${row.campusName}」？`, '删除确认', {
       type: 'warning',
@@ -3909,6 +4007,10 @@ async function deleteOrgRow(row) {
   await loadOrg()
 }
 async function initOrgRow(row) {
+  if (!isPlatformAdmin.value) {
+    ElMessage.warning('仅超级管理员可维护组织机构')
+    return
+  }
   let authKeys = mergeDefaultAuthKeys(parseMenuAuthField(row.menuAuth))
   if (authKeys.length <= AUTH_DEFAULT_MENUS.length) {
     try {

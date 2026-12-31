@@ -1,0 +1,107 @@
+.clinical-page {
+  height: 100%;
+  padding: 3px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.clinical-panel {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  overflow: hidden;
+}
+.search-box {
+  flex-shrink: 0;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-sizing: border-box;
+}
+.search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  width: 100%;
+}
+.search-form :deep(.el-form-item) {
+  margin: 0;
+  padding: 0;
+}
+.search-form :deep(.el-form-item__label) {
+  padding-right: 6px;
+  height: 32px;
+  line-height: 32px;
+}
+.search-form :deep(.el-form-item__content) {
+  line-height: 32px;
+}
+.search-ctl { width: 160px; }
+.search-ctl--wide { width: 220px; }
+.search-ctl--date,
+.search-form :deep(.search-ctl--date.el-input),
+.search-form :deep(.search-ctl--date.el-select),
+.search-form :deep(.search-ctl--date.el-date-editor) {
+  width: 138px;
+}
+.detail-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  overflow: hidden;
+}
+.detail-table-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.detail-table-wrap :deep(.el-table__inner-wrapper),
+.detail-table-wrap :deep(.el-table__body-wrapper),
+.detail-table-wrap :deep(.el-scrollbar__wrap) {
+  overflow-x: auto !important;
+}
+.detail-table :deep(.el-table__header th.el-table__cell) {
+  background: #d6e4ff !important;
+  color: #1f2a37;
+  font-weight: 700;
+  border-right: 1px solid #adc6ff !important;
+  border-bottom: 1px solid #91caff !important;
+}
+.detail-table :deep(.el-table__header .cell),
+.detail-table :deep(.el-table__body .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+  word-break: keep-all;
+  line-height: 22px;
+}
+.detail-table :deep(.el-table__body tr:hover > td.el-table__cell),
+.detail-table :deep(.el-table__body tr.hover-row > td.el-table__cell) {
+  background: #d6eaff !important;
+  color: #0b5f8a !important;
+}
+.detail-pager {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-top: 1px solid #eef1f5;
+  display: flex;
+  justify-content: flex-end;
+}

@@ -94,25 +94,7 @@ async function go() {
       localStorage.removeItem('cssd_menu_auth')
     }
     ElMessage.success('登录成功')
-    let home = '/station'
-    if (Array.isArray(menuAuth) && menuAuth.length) {
-      if (menuAuth.includes('station')) home = '/station'
-      else if (menuAuth.includes('md') || menuAuth.some((k) => String(k).startsWith('md-'))) home = '/md'
-      else if (menuAuth.includes('supply') || menuAuth.some((k) => ['recycle', 'wash', 'pack', 'ster', 'bypass'].some((p) => String(k).startsWith(p)))) home = '/recycle'
-      else if (menuAuth.includes('dept-mgmt') || menuAuth.includes('clinical') || menuAuth.includes('dept-item-apply')) home = '/clinical'
-      else if (menuAuth.includes('trace')) home = '/trace'
-      else if (menuAuth.includes('alerts')) home = '/alerts'
-      else if (menuAuth.includes('adverse') || menuAuth.includes('adverse-register')) home = '/adverse/register'
-      else if (menuAuth.includes('adverse-approve')) home = '/adverse/approve'
-      else if (menuAuth.includes('adverse-ledger')) home = '/adverse/ledger'
-      else if (menuAuth.includes('cost') || menuAuth.includes('cost-pack')) home = '/cost/pack'
-      else if (menuAuth.includes('cost-charge')) home = '/cost/charge'
-      else if (menuAuth.includes('cost-workload')) home = '/cost/workload'
-      else if (menuAuth.includes('cost-report')) home = '/cost/report'
-      else if (menuAuth.includes('cost-ledger')) home = '/cost/ledger'
-      else if (menuAuth.includes('report')) home = '/report'
-    }
-    router.push(home)
+    router.push('/station')
   } finally {
     loading.value = false
   }

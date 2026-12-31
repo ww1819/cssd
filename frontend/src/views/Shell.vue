@@ -112,7 +112,7 @@
           </el-dropdown>
           <el-popover
             placement="bottom-end"
-            :width="300"
+            :width="460"
             trigger="hover"
             :show-after="180"
             popper-class="about-popper"
@@ -135,16 +135,12 @@
                   <dd>{{ about.version }}</dd>
                 </div>
                 <div class="about-row">
-                  <dt>前端版本</dt>
-                  <dd>{{ about.frontend }}</dd>
+                  <dt>前端技术栈</dt>
+                  <dd>{{ about.frontendStack }}</dd>
                 </div>
                 <div class="about-row">
-                  <dt>后端版本</dt>
-                  <dd>{{ about.backend }}</dd>
-                </div>
-                <div class="about-row">
-                  <dt>建设阶段</dt>
-                  <dd>{{ about.build }}</dd>
+                  <dt>后端技术栈</dt>
+                  <dd>{{ about.backendStack }}</dd>
                 </div>
                 <div class="about-row">
                   <dt>服务状态</dt>
@@ -162,8 +158,8 @@
 
       <!-- 多页签表头（参考云会计风格） -->
       <div class="tabbar">
-        <button type="button" class="tab-home" title="首页" @click="goHome">
-          <el-icon :size="16"><HomeFilled /></el-icon>
+        <button type="button" class="tab-home" title="刷新当前页面" @click="refreshCurrent">
+          <el-icon :size="16"><RefreshRight /></el-icon>
         </button>
         <div class="tab-scroll">
           <div
@@ -244,9 +240,9 @@ import {
   setSelectedOrgId
 } from '../orgContext'
 import {
-  Monitor, RefreshRight, Brush, Box, CircleCheck, Van,
+  RefreshRight, Brush, Box, CircleCheck, Van,
   OfficeBuilding, FirstAidKit, Search, Bell, Setting,
-  Share, Collection, User, HomeFilled, Close, ArrowDown,
+  Share, Collection, User, Close, ArrowDown,
   Fold, Expand, MoreFilled, SwitchButton, Select, FolderOpened,
   Warning, Coin, DataAnalysis, Key, Tools, Cpu
 } from '@element-plus/icons-vue'
@@ -311,13 +307,15 @@ onMounted(() => {
   initOrgContext()
 })
 
-const FE_VERSION = '1.0.0'
+const SYS_NAME = '医用消毒供应中心（CSSD）质量追溯管理系统'
+const SYS_VERSION = 'V 2.16'
+const FE_STACK = 'Vue 3 / Element Plus / Vite'
+const BE_STACK = 'Spring Boot 3 / MyBatis-Plus / PostgreSQL'
 const about = ref({
-  name: '消毒供应追溯系统',
-  version: FE_VERSION,
-  frontend: FE_VERSION,
-  backend: '—',
-  build: '一期',
+  name: SYS_NAME,
+  version: SYS_VERSION,
+  frontendStack: FE_STACK,
+  backendStack: BE_STACK,
   status: '—'
 })
 let aboutLoaded = false
@@ -328,16 +326,15 @@ async function loadAbout() {
     const body = await raw.json()
     const d = body?.data || {}
     about.value = {
-      name: d.name || '消毒供应追溯系统',
-      version: d.version || FE_VERSION,
-      frontend: FE_VERSION,
-      backend: d.backend || d.version || '—',
-      build: d.build || '一期',
+      name: SYS_NAME,
+      version: SYS_VERSION,
+      frontendStack: FE_STACK,
+      backendStack: BE_STACK,
       status: d.status || 'UP'
     }
     aboutLoaded = true
   } catch {
-    about.value = { ...about.value, status: '离线', backend: '—' }
+    about.value = { ...about.value, status: '离线' }
   }
 }
 
@@ -392,7 +389,6 @@ const deptPaths = [
 ]
 
 const allMenus = [
-  { path: '/station', label: '首页', icon: Monitor, authId: 'station' },
   {
     path: '/supply',
     label: '供应中心',
@@ -570,7 +566,55 @@ const allMenus = [
       }
     ]
   },
-  { path: '/report', label: '报表统计管理', icon: DataAnalysis, authId: 'report' },
+  {
+    path: '/report',
+    label: '报表统计管理',
+    icon: DataAnalysis,
+    authId: 'report',
+    groups: [
+      {
+        title: '院感质量类',
+        icon: CircleCheck,
+        authId: 'report-infection',
+        items: [
+          { label: '质量监测汇总报表', path: '/report/quality-monitor', authId: 'report-quality-monitor' },
+          { label: '不良事件汇总报表', path: '/report/adverse-summary', authId: 'report-adverse-summary' },
+          { label: '植入物汇总追溯报表', path: '/report/implant-trace', authId: 'report-implant-trace' },
+          { label: '无菌物品质量抽查汇总表', path: '/report/sterile-sample', authId: 'report-sterile-sample' }
+        ]
+      },
+      {
+        title: '绩效工作量类',
+        icon: DataAnalysis,
+        authId: 'report-perf',
+        items: [
+          { label: '人员工作量汇总报表', path: '/report/staff-workload', authId: 'report-staff-workload' },
+          { label: '科室领用消耗汇总报表', path: '/report/dept-consume', authId: 'report-dept-consume' },
+          { label: '灭菌负荷汇总报表', path: '/report/ster-load', authId: 'report-ster-load' }
+        ]
+      },
+      {
+        title: '成本-计费类',
+        icon: Coin,
+        authId: 'report-cost-bill',
+        items: [
+          { label: '科室计费汇总报表', path: '/report/dept-charge-summary', authId: 'report-dept-charge-summary' },
+          { label: '成本构成汇总分析报表', path: '/report/cost-compose', authId: 'report-cost-compose' },
+          { label: '成本差异分析报表', path: '/report/cost-diff', authId: 'report-cost-diff' }
+        ]
+      },
+      {
+        title: '全院汇总运营类',
+        icon: Collection,
+        authId: 'report-ops',
+        items: [
+          { label: '全院复用器械流转汇总报表', path: '/report/reuse-flow', authId: 'report-reuse-flow' },
+          { label: '无菌库存预警汇总报表', path: '/report/sterile-stock-warn', authId: 'report-sterile-stock-warn' },
+          { label: '外来器械汇总报表', path: '/report/external-summary', authId: 'report-external-summary' }
+        ]
+      }
+    ]
+  },
   { path: '/trace', label: '追溯查询', icon: Search, authId: 'trace' },
   { path: '/alerts', label: '告警与召回', icon: Bell, authId: 'alerts' },
   {
@@ -653,6 +697,26 @@ function readMenuAuthSet() {
       set.add('cost-report')
       set.add('cost-ledger')
     }
+    if (set.has('report') || set.has('report-infection') || set.has('report-perf') || set.has('report-cost-bill') || set.has('report-ops')) {
+      set.add('report')
+      set.add('report-infection')
+      set.add('report-quality-monitor')
+      set.add('report-adverse-summary')
+      set.add('report-implant-trace')
+      set.add('report-sterile-sample')
+      set.add('report-perf')
+      set.add('report-staff-workload')
+      set.add('report-dept-consume')
+      set.add('report-ster-load')
+      set.add('report-cost-bill')
+      set.add('report-dept-charge-summary')
+      set.add('report-cost-compose')
+      set.add('report-cost-diff')
+      set.add('report-ops')
+      set.add('report-reuse-flow')
+      set.add('report-sterile-stock-warn')
+      set.add('report-external-summary')
+    }
     const hasDeptMenu = set.has('dept-mgmt') || set.has('dept-recv') || set.has('clinical')
       || set.has('dept-apply-query')
       || set.has('dept-item-apply')
@@ -727,18 +791,7 @@ const flyStyle = ref({})
 let leaveTimer = null
 
 function defaultHomeTab() {
-  const list = menus.value
-  const first = list[0]
-  if (!first) return { key: '/station', path: '/station', query: {}, title: '首页' }
-  if (first.groups?.length) {
-    const sub = first.groups[0]?.items?.[0]
-    if (sub) {
-      const path = sub.path || first.path
-      const query = sub.tab ? { tab: sub.tab } : {}
-      return { key: tabKey(path, query), path, query, title: sub.label || first.label }
-    }
-  }
-  return { key: first.path, path: first.path, query: {}, title: first.label }
+  return { key: '/station', path: '/station', query: {}, title: '首页' }
 }
 
 const openTabs = ref([defaultHomeTab()])
@@ -775,6 +828,19 @@ const pathTitles = {
   '/cost/report': '成本核算报表',
   '/cost/ledger': '核算台账',
   '/report': '报表统计管理',
+  '/report/quality-monitor': '质量监测汇总报表',
+  '/report/adverse-summary': '不良事件汇总报表',
+  '/report/implant-trace': '植入物汇总追溯报表',
+  '/report/sterile-sample': '无菌物品质量抽查汇总表',
+  '/report/staff-workload': '人员工作量汇总报表',
+  '/report/dept-consume': '科室领用消耗汇总报表',
+  '/report/ster-load': '灭菌负荷汇总报表',
+  '/report/dept-charge-summary': '科室计费汇总报表',
+  '/report/cost-compose': '成本构成汇总分析报表',
+  '/report/cost-diff': '成本差异分析报表',
+  '/report/reuse-flow': '全院复用器械流转汇总报表',
+  '/report/sterile-stock-warn': '无菌库存预警汇总报表',
+  '/report/external-summary': '外来器械汇总报表',
   '/clinical': '物品申请',
   '/dept/apply-query': '领用查询',
   '/dept/receive': '签收确认',
@@ -849,9 +915,8 @@ function closeTab(t) {
     activateTab(next)
   }
 }
-function goHome() {
-  // 顶部首页按钮：同页签切换，保留状态
-  router.push('/station')
+function refreshCurrent() {
+  bumpView(route.path, route.query)
 }
 
 function isDeviceLedgerRoute() {
@@ -1239,7 +1304,7 @@ function logout() {
 }
 .about-row:last-child { border-bottom: none; }
 .about-row dt {
-  width: 72px;
+  width: 84px;
   flex-shrink: 0;
   margin: 0;
   color: #8aa0aa;
@@ -1415,9 +1480,11 @@ function logout() {
   position: fixed;
   z-index: 3000;
   display: flex;
-  gap: 28px;
-  min-width: 420px;
-  max-width: 960px;
+  align-items: flex-start;
+  gap: 48px;
+  width: max-content;
+  min-width: 0;
+  max-width: min(1180px, calc(100vw - 220px));
   flex-wrap: wrap;
   padding: 20px 24px 22px;
   background: #fff;
@@ -1428,8 +1495,8 @@ function logout() {
   border: 1px solid color-mix(in srgb, var(--brand-dark) 8%, transparent);
 }
 .fly-col {
-  min-width: 132px;
-  flex: 1;
+  min-width: max-content;
+  flex: 0 0 auto;
 }
 .fly-head {
   display: flex;
@@ -1450,6 +1517,7 @@ function logout() {
   font-size: 15px;
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
   border-radius: 6px;
   transform-origin: left center;
   transition: background 0.15s ease, color 0.15s ease, font-size 0.15s ease, transform 0.15s ease, font-weight 0.15s ease;

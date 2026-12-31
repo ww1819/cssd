@@ -28,12 +28,24 @@ import Trace from './views/Trace.vue'
 import Master from './views/Master.vue'
 import Alerts from './views/Alerts.vue'
 import Bypass from './views/Bypass.vue'
-import Placeholder from './views/Placeholder.vue'
 import PackCost from './views/PackCost.vue'
 import DeptCharge from './views/DeptCharge.vue'
 import Workload from './views/Workload.vue'
 import CostReport from './views/CostReport.vue'
 import CostLedger from './views/CostLedger.vue'
+import QualityMonitorReport from './views/QualityMonitorReport.vue'
+import AdverseSummaryReport from './views/AdverseSummaryReport.vue'
+import ImplantTraceReport from './views/ImplantTraceReport.vue'
+import SterileSampleReport from './views/SterileSampleReport.vue'
+import StaffWorkloadReport from './views/StaffWorkloadReport.vue'
+import DeptConsumeReport from './views/DeptConsumeReport.vue'
+import SterLoadReport from './views/SterLoadReport.vue'
+import DeptChargeSummaryReport from './views/DeptChargeSummaryReport.vue'
+import CostComposeReport from './views/CostComposeReport.vue'
+import CostDiffReport from './views/CostDiffReport.vue'
+import ReuseFlowReport from './views/ReuseFlowReport.vue'
+import SterileStockWarnReport from './views/SterileStockWarnReport.vue'
+import ExternalSummaryReport from './views/ExternalSummaryReport.vue'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -67,7 +79,20 @@ const router = createRouter({
         { path: 'cost/workload', component: Workload, meta: { title: '工作量统计' } },
         { path: 'cost/report', component: CostReport, meta: { title: '成本核算报表' } },
         { path: 'cost/ledger', component: CostLedger, meta: { title: '核算台账' } },
-        { path: 'report', component: Placeholder, meta: { title: '报表统计管理' } },
+        { path: 'report', redirect: '/report/quality-monitor' },
+        { path: 'report/quality-monitor', component: QualityMonitorReport, meta: { title: '质量监测汇总报表' } },
+        { path: 'report/adverse-summary', component: AdverseSummaryReport, meta: { title: '不良事件汇总报表' } },
+        { path: 'report/implant-trace', component: ImplantTraceReport, meta: { title: '植入物汇总追溯报表' } },
+        { path: 'report/sterile-sample', component: SterileSampleReport, meta: { title: '无菌物品质量抽查汇总表' } },
+        { path: 'report/staff-workload', component: StaffWorkloadReport, meta: { title: '人员工作量汇总报表' } },
+        { path: 'report/dept-consume', component: DeptConsumeReport, meta: { title: '科室领用消耗汇总报表' } },
+        { path: 'report/ster-load', component: SterLoadReport, meta: { title: '灭菌负荷汇总报表' } },
+        { path: 'report/dept-charge-summary', component: DeptChargeSummaryReport, meta: { title: '科室计费汇总报表' } },
+        { path: 'report/cost-compose', component: CostComposeReport, meta: { title: '成本构成汇总分析报表' } },
+        { path: 'report/cost-diff', component: CostDiffReport, meta: { title: '成本差异分析报表' } },
+        { path: 'report/reuse-flow', component: ReuseFlowReport, meta: { title: '全院复用器械流转汇总报表' } },
+        { path: 'report/sterile-stock-warn', component: SterileStockWarnReport, meta: { title: '无菌库存预警汇总报表' } },
+        { path: 'report/external-summary', component: ExternalSummaryReport, meta: { title: '外来器械汇总报表' } },
         { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
         { path: 'dept/item-apply', redirect: '/clinical' },
         { path: 'dept/apply-query', component: DeptApplyQuery, meta: { title: '领用查询' } },
@@ -93,30 +118,9 @@ const router = createRouter({
     }
   ]
 })
-/** 浏览器刷新 / 冷启动时回到首个可见页；应用内点击菜单仍可正常跳转 */
+/** 浏览器刷新 / 冷启动时回到首页；应用内点击菜单仍可正常跳转 */
 let coldStart = true
 function coldStartHome() {
-  try {
-    const raw = localStorage.getItem('cssd_menu_auth')
-    const list = raw ? JSON.parse(raw) : null
-    if (Array.isArray(list) && list.length) {
-      if (list.includes('station')) return '/station'
-      if (list.includes('md') || list.some((k) => String(k).startsWith('md-'))) return '/md'
-      if (list.includes('trace')) return '/trace'
-      if (list.includes('alerts')) return '/alerts'
-      if (list.includes('clinical') || list.includes('dept-item-apply') || list.includes('dept-mgmt')) return '/clinical'
-      if (list.includes('adverse') || list.includes('adverse-register')) return '/adverse/register'
-      if (list.includes('adverse-approve')) return '/adverse/approve'
-      if (list.includes('adverse-ledger')) return '/adverse/ledger'
-      if (list.includes('cost') || list.includes('cost-pack')) return '/cost/pack'
-      if (list.includes('cost-charge')) return '/cost/charge'
-      if (list.includes('cost-workload')) return '/cost/workload'
-      if (list.includes('cost-report')) return '/cost/report'
-      if (list.includes('cost-ledger')) return '/cost/ledger'
-      if (list.includes('report')) return '/report'
-      return '/md'
-    }
-  } catch { /* ignore */ }
   return '/station'
 }
 router.beforeEach((to) => {
