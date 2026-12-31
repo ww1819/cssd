@@ -3,7 +3,7 @@
 运行迁移以 `backend/cssd-app/src/main/resources/db/migration/` 为准。  
 `docs/sql/pgsql/` 必须与上述目录**同名同内容**，供对照和评审，启动时不会直接执行文档目录。
 
-当前版本：**V1～V74**，版本号连续，无缺口。已执行过的脚本禁止改内容；结构变更只追加新版本。
+当前版本：**V1～V75**，版本号连续，无缺口。已执行过的脚本禁止改内容；结构变更只追加新版本。
 
 核对：
 
@@ -22,7 +22,7 @@ python tools/check_sql_sync.py
 | V2 | 索引 |
 | V3 | 登录、字典、系统参数、打印模板种子 |
 | V4 | 演示主数据 |
-| V5～V74 | 增量结构、隔离字段、业务单据与成本表 |
+| V5～V75 | 增量结构、隔离字段、业务单据与成本表 |
 
 本系统按 Flyway 版本化增量维护，不把已发布的 V5+ 改写成 SPD 风格的 `R__` 补列槽。
 
@@ -103,6 +103,7 @@ python tools/check_sql_sync.py
 | V71 | `V71__cssd_dept_charge.sql` | 科室计费明细 |
 | V72 | `V72__cssd_workload_bill.sql` | 绩效工作量单 |
 | V73 | `V73__cssd_cost_ledger.sql` | 成本核算台账 |
-| V74 | `V74__cssd_pack_return.sql` | 供应中心退包登记 |
+| V74 | `V74__cssd_qc_sample.sql` | 无菌物品质量抽查 |
+| V75 | `V75__cssd_pack_return.sql` | 供应中心退包登记 |
 
 新增版本时：先写 Flyway 目录，再复制到 `docs/sql/pgsql/`，并在本表追加一行。

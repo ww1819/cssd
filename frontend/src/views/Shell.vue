@@ -307,7 +307,6 @@ onMounted(() => {
   initOrgContext()
 })
 
-<<<<<<< HEAD
 const SYS_NAME = '医用消毒供应中心（CSSD）质量追溯管理系统'
 const SYS_VERSION = 'V 2.16'
 const FE_STACK = 'Vue 3 / Element Plus / Vite'
@@ -317,15 +316,6 @@ const about = ref({
   version: SYS_VERSION,
   frontendStack: FE_STACK,
   backendStack: BE_STACK,
-=======
-const FE_VERSION = 'V1.0'
-const about = ref({
-  name: '消毒供应追溯系统软件',
-  version: FE_VERSION,
-  frontend: FE_VERSION,
-  backend: '—',
-  build: '一期',
->>>>>>> affa53542c9f0a3ddad9e3420ca0a89106c482e1
   status: '—'
 })
 let aboutLoaded = false
@@ -336,18 +326,10 @@ async function loadAbout() {
     const body = await raw.json()
     const d = body?.data || {}
     about.value = {
-<<<<<<< HEAD
       name: SYS_NAME,
       version: SYS_VERSION,
       frontendStack: FE_STACK,
       backendStack: BE_STACK,
-=======
-      name: d.name || '消毒供应追溯系统软件',
-      version: d.version || FE_VERSION,
-      frontend: FE_VERSION,
-      backend: d.backend || d.version || '—',
-      build: d.build || '一期',
->>>>>>> affa53542c9f0a3ddad9e3420ca0a89106c482e1
       status: d.status || 'UP'
     }
     aboutLoaded = true

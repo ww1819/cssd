@@ -8,7 +8,7 @@
 
 **版本**：1.6（2026-12-29）· 软件全称与版本号按软著标识统一；JWT 密钥改由环境变量提供
 
-**库表脚本**：运行迁移 `backend/cssd-app/src/main/resources/db/migration/`，文档对照 [`docs/sql/pgsql/`](./sql/pgsql/)，版本目录 [`docs/sql/README.md`](./sql/README.md)。当前 V1～V74。
+**库表脚本**：运行迁移 `backend/cssd-app/src/main/resources/db/migration/`，文档对照 [`docs/sql/pgsql/`](./sql/pgsql/)，版本目录 [`docs/sql/README.md`](./sql/README.md)。当前 V1～V75。
 
 **功能查阅**：第 7 章是编号索引；**第 10 章是开发实现用的功能详情**（入口、步骤、写库、校验）。第 1 章是强制规则。冲突时：**第 1 章 > 第 10 章 > 第 7 章索引表**。客户方案书只作历史对照，有缺口和冲突，**禁止按其界面、标签尺寸、模块名实现**。
 

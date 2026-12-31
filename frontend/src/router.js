@@ -28,10 +28,6 @@ import Trace from './views/Trace.vue'
 import Master from './views/Master.vue'
 import Alerts from './views/Alerts.vue'
 import Bypass from './views/Bypass.vue'
-<<<<<<< HEAD
-=======
-import ReportHub from './views/ReportHub.vue'
->>>>>>> affa53542c9f0a3ddad9e3420ca0a89106c482e1
 import PackCost from './views/PackCost.vue'
 import DeptCharge from './views/DeptCharge.vue'
 import Workload from './views/Workload.vue'
@@ -83,7 +79,6 @@ const router = createRouter({
         { path: 'cost/workload', component: Workload, meta: { title: '工作量统计' } },
         { path: 'cost/report', component: CostReport, meta: { title: '成本核算报表' } },
         { path: 'cost/ledger', component: CostLedger, meta: { title: '核算台账' } },
-<<<<<<< HEAD
         { path: 'report', redirect: '/report/quality-monitor' },
         { path: 'report/quality-monitor', component: QualityMonitorReport, meta: { title: '质量监测汇总报表' } },
         { path: 'report/adverse-summary', component: AdverseSummaryReport, meta: { title: '不良事件汇总报表' } },
@@ -98,9 +93,6 @@ const router = createRouter({
         { path: 'report/reuse-flow', component: ReuseFlowReport, meta: { title: '全院复用器械流转汇总报表' } },
         { path: 'report/sterile-stock-warn', component: SterileStockWarnReport, meta: { title: '无菌库存预警汇总报表' } },
         { path: 'report/external-summary', component: ExternalSummaryReport, meta: { title: '外来器械汇总报表' } },
-=======
-        { path: 'report', component: ReportHub, meta: { title: '报表统计管理' } },
->>>>>>> affa53542c9f0a3ddad9e3420ca0a89106c482e1
         { path: 'clinical', component: Clinical, meta: { title: '物品申请' } },
         { path: 'dept/item-apply', redirect: '/clinical' },
         { path: 'dept/apply-query', component: DeptApplyQuery, meta: { title: '领用查询' } },

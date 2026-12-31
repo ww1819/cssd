@@ -1,5 +1,5 @@
 <template>
-  <div class="page md-page" :class="{ 'md-page--compact': active === 'org' || active === 'templates' || active === 'devices' }">
+  <div class="page md-page" :class="{ 'md-page--compact': active === 'org' || active === 'campuses' || active === 'warehouses' || active === 'templates' || active === 'devices' }">
     <!-- 组织机构（布局对齐常规回收） -->
     <template v-if="active === 'org'">
       <div ref="orgPanelRef" class="org-panel tpl-panel">
@@ -744,63 +744,75 @@
       </div>
     </template>
 
-    <!-- 院区维护 -->
+    <!-- 院区维护（布局对齐常规回收） -->
     <template v-else-if="active === 'campuses'">
-      <div ref="campusPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="campusKeyword"
-            clearable
-            placeholder="搜索院区编码 / 名称"
-            class="toolbar-search"
-            @keyup.enter="searchCampusPage"
-            @clear="searchCampusPage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchCampusPage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadCampusPage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openCampusCreate">新增</el-button>
+      <div ref="campusPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchCampusPage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="campusKeyword"
+                clearable
+                placeholder="搜索院区编码 / 名称"
+                class="md-search-input"
+                @keyup.enter="searchCampusPage"
+                @clear="searchCampusPage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchCampusPage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetCampusQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="campusTableRef"
-            v-loading="campusLoading"
-            :data="campusRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="campusRowClassName"
-            @selection-change="onCampusSelectionChange"
-            @row-dblclick="onCampusRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="campusIndex" />
-            <el-table-column prop="orgLabel" label="组织机构" min-width="160" sortable />
-            <el-table-column prop="areaCode" label="院区编码" min-width="120" sortable />
-            <el-table-column prop="areaName" label="院区名称" min-width="160" sortable />
-            <el-table-column prop="isActive" label="是否启用" width="100" align="center">
-              <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
-            </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openCampusEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteCampusRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openCampusCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadCampusPage">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="campusPage"
-            v-model:page-size="campusPageSize"
-            :total="campusTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadCampusPage"
-            @size-change="onCampusPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="campusTableRef"
+              v-loading="campusLoading"
+              :data="campusRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="campusRowClassName"
+              @selection-change="onCampusSelectionChange"
+              @row-dblclick="onCampusRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="campusIndex" />
+              <el-table-column prop="orgLabel" label="组织机构" min-width="160" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="areaCode" label="院区编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="areaName" label="院区名称" min-width="160" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="isActive" label="是否启用" width="100" align="center" header-align="center">
+                <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
+              </el-table-column>
+              <el-table-column prop="remark" label="备注" min-width="160" header-align="center" show-overflow-tooltip />
+              <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openCampusEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteCampusRow(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="campusPage"
+              v-model:page-size="campusPageSize"
+              :total="campusTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadCampusPage"
+              @size-change="onCampusPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="campusDrawerVisible"
@@ -860,62 +872,74 @@
       </div>
     </template>
 
-    <!-- 仓库维护 -->
+    <!-- 仓库维护（布局对齐常规回收） -->
     <template v-else-if="active === 'warehouses'">
-      <div ref="whPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="whKeyword"
-            clearable
-            placeholder="搜索仓库编码 / 名称"
-            class="toolbar-search"
-            @keyup.enter="searchWarehousePage"
-            @clear="searchWarehousePage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchWarehousePage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadWarehousePage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openWhCreate">新增</el-button>
+      <div ref="whPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchWarehousePage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="whKeyword"
+                clearable
+                placeholder="搜索仓库编码 / 名称"
+                class="md-search-input"
+                @keyup.enter="searchWarehousePage"
+                @clear="searchWarehousePage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchWarehousePage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetWarehouseQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="whTableRef"
-            v-loading="whLoading"
-            :data="whRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="whRowClassName"
-            @selection-change="onWhSelectionChange"
-            @row-dblclick="onWhRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="whIndex" />
-            <el-table-column prop="warehouseCode" label="仓库编码" min-width="120" sortable />
-            <el-table-column prop="warehouseName" label="仓库名称" min-width="160" sortable />
-            <el-table-column prop="campusName" label="所属院区" min-width="140" sortable />
-            <el-table-column prop="isActive" label="是否启用" width="100" align="center">
-              <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openWhEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteWhRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openWhCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadWarehousePage">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="whPage"
-            v-model:page-size="whPageSize"
-            :total="whTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadWarehousePage"
-            @size-change="onWhPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="whTableRef"
+              v-loading="whLoading"
+              :data="whRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="whRowClassName"
+              @selection-change="onWhSelectionChange"
+              @row-dblclick="onWhRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="whIndex" />
+              <el-table-column prop="warehouseCode" label="仓库编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="warehouseName" label="仓库名称" min-width="160" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="campusName" label="所属院区" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="isActive" label="是否启用" width="100" align="center" header-align="center">
+                <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openWhEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteWhRow(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="whPage"
+              v-model:page-size="whPageSize"
+              :total="whTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadWarehousePage"
+              @size-change="onWhPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="whDrawerVisible"
@@ -5153,6 +5177,10 @@ function searchCampusPage() {
   campusPage.value = 1
   loadCampusPage()
 }
+function resetCampusQuery() {
+  campusKeyword.value = ''
+  searchCampusPage()
+}
 function onCampusPageSizeChange() {
   campusPage.value = 1
   loadCampusPage()
@@ -5263,7 +5291,11 @@ async function deleteCampusRow(row) {
       type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消'
     })
   } catch { return }
-  await http.delete(`/md/areas/${row.id}`)
+  try {
+    await http.delete(`/md/areas/${row.id}`)
+  } catch {
+    return
+  }
   ElMessage.success('已删除')
   await loadCampusPage()
   await loadMdCampusOptions()
@@ -5304,6 +5336,10 @@ function whIndex(i) {
 function searchWarehousePage() {
   whPage.value = 1
   loadWarehousePage()
+}
+function resetWarehouseQuery() {
+  whKeyword.value = ''
+  searchWarehousePage()
 }
 function onWhPageSizeChange() {
   whPage.value = 1
@@ -5397,7 +5433,11 @@ async function deleteWhRow(row) {
       type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消'
     })
   } catch { return }
-  await http.delete(`/md/warehouses/${row.id}`)
+  try {
+    await http.delete(`/md/warehouses/${row.id}`)
+  } catch {
+    return
+  }
   ElMessage.success('已删除')
   await loadWarehousePage()
 }

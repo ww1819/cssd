@@ -88,6 +88,7 @@ public class MdController {
     private final CssdWarehouseMapper warehouseMapper;
     private final OrgAdminInitService orgAdminInitService;
     private final OrgScope orgScope;
+    private final MdDeleteGuard mdDeleteGuard;
 
     public MdController(ChangeLogService changeLog, CssdCampusMapper campusMapper, CssdAreaMapper areaMapper,
                         CssdDeptMapper deptMapper,
@@ -99,7 +100,8 @@ public class MdController {
                         CssdDeviceProgramMapper programMapper, CssdBasketMapper basketMapper, CssdCartMapper cartMapper,
                         CssdOnceItemMapper onceItemMapper, CssdOnceLotMapper onceLotMapper,
                         CssdWarehouseMapper warehouseMapper,
-                        OrgAdminInitService orgAdminInitService, OrgScope orgScope) {
+                        OrgAdminInitService orgAdminInitService, OrgScope orgScope,
+                        MdDeleteGuard mdDeleteGuard) {
         this.changeLog = changeLog;
         this.campusMapper = campusMapper;
         this.areaMapper = areaMapper;
@@ -121,6 +123,7 @@ public class MdController {
         this.warehouseMapper = warehouseMapper;
         this.orgAdminInitService = orgAdminInitService;
         this.orgScope = orgScope;
+        this.mdDeleteGuard = mdDeleteGuard;
     }
 
     /** 当前登录用户所属机构；空=平台账号，可见全部（支持 cssd_01→机构编码解析） */
@@ -289,6 +292,7 @@ public class MdController {
     public ApiResult<Void> delArea(@PathVariable String id) {
         CssdArea area = areaMapper.selectById(id);
         if (area != null) requireOrgAccess(area.getOrgId());
+        mdDeleteGuard.requireAreaDeletable(id);
         areaMapper.deleteById(id);
         return ApiResult.ok();
     }
@@ -366,6 +370,7 @@ public class MdController {
     public ApiResult<Void> delWarehouse(@PathVariable String id) {
         CssdWarehouse wh = warehouseMapper.selectById(id);
         if (wh != null) requireOrgAccess(wh.getOrgId());
+        mdDeleteGuard.requireWarehouseDeletable(id);
         warehouseMapper.deleteById(id);
         return ApiResult.ok();
     }
