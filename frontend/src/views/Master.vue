@@ -605,7 +605,7 @@
           </div>
           <div class="sys-config-actions">
             <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="loadSysConfigRows">搜索</el-button>
-            <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openSysConfigCreate">新增</el-button>
+            <el-button v-if="isDictLikeSysCategory" type="primary" class="toolbar-btn" :icon="Plus" @click="openSysConfigCreate">新增</el-button>
             <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="initSysConfigCategory">初始化</el-button>
             <el-button class="toolbar-btn toolbar-btn--search" :icon="Setting" @click="onSysConfigSettings">设置</el-button>
           </div>
@@ -641,15 +641,15 @@
               <el-table-column label="操作" width="140" align="center" header-align="center" fixed="left">
                 <template #default="{ row }">
                   <div class="org-ops">
-                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openSysConfigEdit(row)">修改</el-button>
-                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteSysConfigRow(row)">删除</el-button>
+                    <el-button class="org-ops-btn" type="success" plain size="small" :disabled="!isDictLikeSysCategory && row.locked" @click="openSysConfigEdit(row)">修改</el-button>
+                    <el-button v-if="isDictLikeSysCategory" class="org-ops-btn" type="danger" plain size="small" @click="deleteSysConfigRow(row)">删除</el-button>
                   </div>
                 </template>
               </el-table-column>
               <el-table-column prop="code" :label="sysConfigCodeLabel" min-width="120" sortable />
               <el-table-column prop="name" :label="sysConfigNameLabel" min-width="160" sortable />
-              <el-table-column v-if="!isDictLikeSysCategory" prop="value1" label="值1" min-width="140" sortable show-overflow-tooltip />
-              <el-table-column v-if="!isDictLikeSysCategory" prop="value2" label="值2" min-width="140" sortable show-overflow-tooltip />
+              <el-table-column v-if="!isDictLikeSysCategory" prop="value1" label="参数值" min-width="140" sortable show-overflow-tooltip />
+              <el-table-column v-if="!isDictLikeSysCategory" prop="value2" label="备注" min-width="140" sortable show-overflow-tooltip />
             </el-table>
           </div>
         </div>
@@ -678,6 +678,7 @@
               <el-input
                 v-model="sysConfigForm.code"
                 maxlength="64"
+                :disabled="!isDictLikeSysCategory"
                 :placeholder="sysConfigCodePlaceholder"
               />
             </el-form-item>
@@ -685,14 +686,19 @@
               <el-input
                 v-model="sysConfigForm.name"
                 maxlength="128"
+                :disabled="!isDictLikeSysCategory"
                 :placeholder="sysConfigNamePlaceholder"
               />
             </el-form-item>
-            <el-form-item v-if="!isDictLikeSysCategory" label="值1" prop="value1">
-              <el-input v-model="sysConfigForm.value1" maxlength="256" placeholder="选填" />
+            <el-form-item v-if="!isDictLikeSysCategory" label="参数值" prop="value1">
+              <el-select v-if="sysConfigForm.code === 'basket.allow_remove'" v-model="sysConfigForm.value1" style="width: 100%">
+                <el-option label="允许" value="1" />
+                <el-option label="不允许" value="0" />
+              </el-select>
+              <el-input v-else v-model="sysConfigForm.value1" maxlength="256" placeholder="请输入参数值" />
             </el-form-item>
-            <el-form-item v-if="!isDictLikeSysCategory" label="值2" prop="value2">
-              <el-input v-model="sysConfigForm.value2" maxlength="256" placeholder="选填" />
+            <el-form-item v-if="!isDictLikeSysCategory" label="备注">
+              <el-input v-model="sysConfigForm.value2" maxlength="256" disabled />
             </el-form-item>
           </el-form>
           <template #footer>
@@ -701,6 +707,39 @@
               <el-button type="primary" @click="submitSysConfigForm">确定</el-button>
             </div>
           </template>
+        </el-drawer>
+
+        <el-drawer
+          v-model="sysSettingsVisible"
+          direction="rtl"
+          size="720px"
+          :modal="true"
+          :show-close="false"
+          :append-to-body="false"
+          :lock-scroll="false"
+          :close-on-click-modal="false"
+          modal-class="org-drawer-modal"
+          destroy-on-close
+        >
+          <template #header>
+            <div class="org-drawer-header">
+              <span class="org-drawer-title">院内参数</span>
+              <el-button type="danger" size="small" @click="sysSettingsVisible = false">关闭</el-button>
+            </div>
+          </template>
+          <el-table v-loading="sysSettingsLoading" :data="sysSettingsRows" border class="md-table sys-config-table">
+            <el-table-column label="操作" width="90" align="center" header-align="center">
+              <template #default="{ row }">
+                <el-button class="org-ops-btn" type="success" plain size="small" :disabled="row.locked" @click="openSysSettingEdit(row)">修改</el-button>
+              </template>
+            </el-table-column>
+            <el-table-column prop="configKey" label="参数键" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="valueLabel" label="说明" min-width="140" show-overflow-tooltip />
+            <el-table-column label="当前值" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ sysConfigDisplayValue(row) }}</template>
+            </el-table-column>
+            <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
+          </el-table>
         </el-drawer>
       </div>
     </template>
@@ -4671,7 +4710,7 @@ async function deleteStaffRow(row) {
   await loadStaff()
 }
 
-/** 系统配置：左树分类 + 右侧参数明细（按机构本地暂存，接口落地后可对接） */
+/** 系统配置：岗位/供应商类型/设备状态仍本地维护；院内参数读写 cssd_sys_config */
 const sysCampusOptions = ref([])
 const sysCampusId = ref('')
 const sysNameKw = ref('')
@@ -4715,26 +4754,39 @@ const sysConfigCodeLabel = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '岗位编码'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '类型编码'
   if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '状态编码'
-  return '编号'
+  return '参数键'
 })
 const sysConfigNameLabel = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '岗位名称'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '类型名称'
   if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '状态名称'
-  return '名称'
+  return '说明'
 })
 const sysConfigCodePlaceholder = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '如 admin'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '如 implant'
   if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '如 in_use'
-  return '参数编号'
+  return '参数键'
 })
 const sysConfigNamePlaceholder = computed(() => {
   if (sysCategoryId.value === JOB_POST_CATEGORY) return '如 管理员'
   if (sysCategoryId.value === VENDOR_TYPE_CATEGORY) return '如 植入物供应商'
   if (sysCategoryId.value === DEVICE_STATUS_CATEGORY) return '如 在用'
-  return '参数名称'
+  return '参数说明'
 })
+const sysSettingsVisible = ref(false)
+const sysSettingsLoading = ref(false)
+const sysSettingsRows = ref([])
+const SYS_CONFIG_DEFAULTS = {
+  'hospital.name': '演示医院',
+  'his.base-url': 'mock://his',
+  'expire.warn.days': '7',
+  'recycle.overdue.days': '3',
+  'ster.release.wait_bio': '1',
+  'basket.allow_remove': '1',
+  'pack.safety.stock': '2',
+  'material.default.shelf_days': '14'
+}
 const sysConfigTree = [
   {
     id: 'root',
@@ -4759,7 +4811,7 @@ const sysConfigTree = [
 const sysConfigSeed = {
   basic: [
     { code: '01', name: '默认院区编码', value1: '', value2: '' },
-    { code: '02', name: '系统标题', value1: '消毒供应追溯系统', value2: '' }
+    { code: '02', name: '系统标题', value1: '消毒供应追溯系统软件', value2: '' }
   ],
   expire: [
     { code: '01', name: '近效期天数', value1: '7', value2: '天' },
@@ -4830,15 +4882,56 @@ async function loadSysConfigPage() {
   })
   loadSysConfigRows()
 }
-function loadSysConfigRows() {
+function sysConfigDisplayValue(row) {
+  const key = row?.configKey || row?.code
+  const value = row?.configValue ?? row?.value1
+  if (key === 'ster.release.wait_bio') return value === '1' ? '是' : '否'
+  if (key === 'basket.allow_remove') return value === '1' ? '允许' : '不允许'
+  return value || ''
+}
+function mapSysConfigItem(item) {
+  return {
+    id: item.id || item.configKey,
+    code: item.configKey,
+    name: item.valueLabel,
+    value1: sysConfigDisplayValue(item),
+    value2: item.remark || '',
+    locked: !!item.locked,
+    category: item.category,
+    configKey: item.configKey,
+    configValue: item.configValue,
+    valueLabel: item.valueLabel,
+    remark: item.remark || ''
+  }
+}
+async function fetchSysConfigItems() {
+  const res = await http.get('/sys/config-items')
+  return Array.isArray(res.data) ? res.data : []
+}
+async function loadSysConfigRows() {
   sysConfigLoading.value = true
   try {
-    let rows = readSysConfigStore(sysCampusId.value, sysCategoryId.value)
+    if (isDictLikeSysCategory.value) {
+      let rows = readSysConfigStore(sysCampusId.value, sysCategoryId.value)
+      const kw = sysNameKw.value?.trim()
+      if (kw) {
+        rows = rows.filter((r) => (r.name || '').includes(kw) || (r.code || '').includes(kw))
+      }
+      sysConfigRows.value = rows
+      return
+    }
+    const items = await fetchSysConfigItems()
+    const category = sysCategoryId.value
+    let rows = items
+      .filter((item) => !category || category === 'root' || item.category === category || (category === 'basic' && item.category === 'api'))
+      .map(mapSysConfigItem)
     const kw = sysNameKw.value?.trim()
     if (kw) {
-      rows = rows.filter((r) => (r.name || '').includes(kw) || (r.code || '').includes(kw))
+      rows = rows.filter((r) => (r.name || '').includes(kw) || (r.code || '').includes(kw) || (r.value1 || '').includes(kw))
     }
     sysConfigRows.value = rows
+  } catch {
+    if (!isDictLikeSysCategory.value) sysConfigRows.value = []
   } finally {
     sysConfigLoading.value = false
   }
@@ -4853,7 +4946,7 @@ function fillSysConfigForm(row) {
   sysConfigForm.id = row?.id || ''
   sysConfigForm.code = row?.code || ''
   sysConfigForm.name = row?.name || ''
-  sysConfigForm.value1 = row?.value1 || ''
+  sysConfigForm.value1 = row?.configValue ?? row?.value1 ?? ''
   sysConfigForm.value2 = row?.value2 || ''
 }
 function resetSysConfigForm() {
@@ -4861,6 +4954,10 @@ function resetSysConfigForm() {
   sysConfigFormRef.value?.clearValidate?.()
 }
 function openSysConfigCreate() {
+  if (!isDictLikeSysCategory.value) {
+    ElMessage.warning('院内参数由系统预置，请修改现有参数')
+    return
+  }
   if (!sysCategoryId.value || sysCategoryId.value === 'root') {
     ElMessage.warning('请先选择左侧参数分类')
     return
@@ -4870,6 +4967,10 @@ function openSysConfigCreate() {
   sysConfigDrawerVisible.value = true
 }
 function openSysConfigEdit(row) {
+  if (!isDictLikeSysCategory.value && row?.locked) {
+    ElMessage.warning(row.code === 'his.base-url' ? '一期 HIS 保持 Mock，不能改地址' : '放行须等生物保持开启，放宽须另提需求')
+    return
+  }
   sysConfigDialogMode.value = 'edit'
   fillSysConfigForm(row)
   sysConfigDrawerVisible.value = true
@@ -4877,8 +4978,19 @@ function openSysConfigEdit(row) {
 async function submitSysConfigForm() {
   const form = sysConfigFormRef.value
   if (!form) return
-  await form.validate((ok) => {
+  await form.validate(async (ok) => {
     if (!ok) return
+    if (!isDictLikeSysCategory.value) {
+      await http.put('/sys/configs', {
+        configKey: sysConfigForm.code.trim(),
+        configValue: (sysConfigForm.value1 || '').trim()
+      })
+      sysConfigDrawerVisible.value = false
+      ElMessage.success('参数已修改')
+      await loadSysConfigRows()
+      if (sysSettingsVisible.value) await loadSysSettingsRows()
+      return
+    }
     const rows = readSysConfigStore(sysCampusId.value, sysCategoryId.value)
     if (sysConfigDialogMode.value === 'edit') {
       const idx = rows.findIndex((r) => r.id === sysConfigForm.id)
@@ -4907,6 +5019,10 @@ async function submitSysConfigForm() {
   })
 }
 async function deleteSysConfigRow(row) {
+  if (!isDictLikeSysCategory.value) {
+    ElMessage.warning('院内参数不能删除')
+    return
+  }
   try {
     await ElMessageBox.confirm(`确认删除参数「${row.code} ${row.name}」？`, '删除确认', {
       type: 'warning',
@@ -4945,13 +5061,40 @@ async function initSysConfigCategory() {
     localStorage.removeItem(orgScopedStorageKey(DEVICE_STATUS_STORAGE))
     refreshDeviceStatusOptions()
   } else {
-    localStorage.removeItem(sysConfigStorageKey(sysCampusId.value, sysCategoryId.value))
+    const items = await fetchSysConfigItems()
+    const category = sysCategoryId.value
+    const targets = items.filter((item) => item.category === category || (category === 'basic' && item.category === 'api'))
+    for (const item of targets) {
+      if (item.locked) continue
+      const def = SYS_CONFIG_DEFAULTS[item.configKey]
+      if (def == null || def === item.configValue) continue
+      await http.put('/sys/configs', { configKey: item.configKey, configValue: def })
+    }
   }
   ElMessage.success('已初始化')
-  loadSysConfigRows()
+  await loadSysConfigRows()
 }
-function onSysConfigSettings() {
-  ElMessage.info('设置功能待开发')
+async function loadSysSettingsRows() {
+  sysSettingsLoading.value = true
+  try {
+    sysSettingsRows.value = await fetchSysConfigItems()
+  } catch {
+    sysSettingsRows.value = []
+  } finally {
+    sysSettingsLoading.value = false
+  }
+}
+async function onSysConfigSettings() {
+  sysSettingsVisible.value = true
+  await loadSysSettingsRows()
+}
+function openSysSettingEdit(row) {
+  if (row?.locked) {
+    ElMessage.warning(row.configKey === 'his.base-url' ? '一期 HIS 保持 Mock，不能改地址' : '放行须等生物保持开启，放宽须另提需求')
+    return
+  }
+  sysCategoryId.value = row.category === 'api' ? 'basic' : (row.category || sysCategoryId.value)
+  openSysConfigEdit(mapSysConfigItem(row))
 }
 const mdCampusOptions = ref([])
 async function loadMdCampusOptions() {

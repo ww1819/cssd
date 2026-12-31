@@ -1,6 +1,7 @@
 package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cssd.common.BizException;
 import com.cssd.common.IdUtils;
 import com.cssd.infra.entity.CssdPackInstance;
@@ -62,12 +63,13 @@ public class PrintService {
         if (tpl == null) {
             throw new BizException("无可用打印模板: " + phase);
         }
+        java.time.OffsetDateTime printedAt = java.time.OffsetDateTime.now();
         if ("legal".equals(phase)) {
             validateLegal(tpl, inst);
-            inst.setLegalPrintedAt(java.time.OffsetDateTime.now());
+            inst.setLegalPrintedAt(printedAt);
         }
         if ("process".equals(phase)) {
-            inst.setProcessPrintedAt(java.time.OffsetDateTime.now());
+            inst.setProcessPrintedAt(printedAt);
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("barcode", inst.getBarcode());
@@ -111,7 +113,29 @@ public class PrintService {
                 payload.put("rfidError", "本机RFID代理不可用，二维码仍打印成功");
             }
         }
-        instanceMapper.updateById(inst);
+        boolean dirty = "legal".equals(phase) || "process".equals(phase) || rfidOk;
+        if (dirty) {
+            LambdaUpdateWrapper<CssdPackInstance> printUw = new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, inst.getStatus());
+            if ("legal".equals(phase)) {
+                printUw.set(CssdPackInstance::getLegalPrintedAt, inst.getLegalPrintedAt());
+            }
+            if ("process".equals(phase)) {
+                printUw.set(CssdPackInstance::getProcessPrintedAt, inst.getProcessPrintedAt());
+            }
+            if (rfidOk) {
+                printUw.set(CssdPackInstance::getRfidUid, inst.getRfidUid())
+                        .set(CssdPackInstance::getRfidBoundAt, inst.getRfidBoundAt())
+                        .set(CssdPackInstance::getRfidBinderId, inst.getRfidBinderId())
+                        .set(CssdPackInstance::getRfidBinderNo, inst.getRfidBinderNo())
+                        .set(CssdPackInstance::getRfidBinderName, inst.getRfidBinderName());
+            }
+            int printed = instanceMapper.update(null, printUw);
+            if (printed != 1) {
+                throw new BizException("包状态已变化，不能打印: " + inst.getBarcode());
+            }
+        }
         CssdPrintLog log = new CssdPrintLog();
         log.setId(IdUtils.uuid7());
         log.setEntityType("pack_instance");

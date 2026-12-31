@@ -45,7 +45,7 @@ mybatis-plus:
       logic-not-delete-value: 0
 cssd:
   jwt:
-    secret: ${CSSD_JWT_SECRET:cssd-dev-secret-change-me-please-32b}
+    secret: ${CSSD_JWT_SECRET:}
     expire-hours: 12
   rabbit:
     enabled: false

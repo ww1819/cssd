@@ -1,0 +1,15 @@
+---
+description: 审计列、软删与操作者姓名工号快照（约定包 §3 / §6.9）
+alwaysApply: true
+---
+
+# 审计 / 软删约定（约定包 §3）
+
+1. 业务表使用 `is_deleted`（`0` 未删 / `1` 已删）。禁止再引入 `is_del`、`del_flag`。
+2. 删除走软删，并写 `deleted_at`、`deleted_by`、`deleted_by_no`、`deleted_by_name`。质量记录禁止物理删除。
+3. 操作者列存人员 ID，同时写工号、姓名。界面展示当时姓名。
+4. 列表、详情、下拉、统计默认过滤已软删。
+5. 实体继承 `BaseEntity` 时，`deleteById` 由 `@TableLogic` 转为软删；不要因此改回物理删除。
+6. 「先清空再写入」的未提交明细可以按明细例外处理，但已提交的质量明细禁止物理删。
+
+详见 `docs/reusable-engineering-conventions.md` §3、§6.9。

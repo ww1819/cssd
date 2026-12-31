@@ -1,0 +1,18 @@
+---
+description: 增字段时脚本、实体、查询与文档目录对齐
+alwaysApply: true
+---
+
+# 字段对齐与迁库（约定包 §2）
+
+## 增字段时
+
+1. 同次对齐：Flyway 迁移、`docs/sql/pgsql/` 同名脚本、实体字段、查询与前端列。禁止悬空。
+2. 禁止修改已经执行过的旧版本脚本内容。增量用新版本号。
+3. 新状态码同期写入字典种子，页面显示中文。
+
+## 动手前
+
+用户要求先校验，或刚合入他人代码时：先跑 `python tools/scan_conventions.py`，脚本目录不一致或基线失败时，先修再叠新功能。
+
+详见 `.cursor/skills/cssd-schema-dict/SKILL.md`。

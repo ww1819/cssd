@@ -36,7 +36,7 @@
         </svg>
       </div>
 
-      <h2 class="login-title">消毒供应CSSD追溯系统</h2>
+      <h2 class="login-title">消毒供应追溯系统软件</h2>
       <p class="login-sub">院感控制 · 流程追溯 · 质量监测</p>
 
       <form class="login-form" @submit.prevent="go">
@@ -68,11 +68,15 @@ import http from '../api'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
-const staffNo = ref('ADMIN')
-const password = ref('123456')
+const staffNo = ref('')
+const password = ref('')
 const loading = ref(false)
 
 async function go() {
+  if (!staffNo.value.trim() || !password.value) {
+    ElMessage.warning('请输入账号和密码')
+    return
+  }
   loading.value = true
   try {
     const res = await http.post('/auth/login', { staffNo: staffNo.value, password: password.value })

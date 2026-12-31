@@ -39,6 +39,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -176,12 +177,24 @@ public class DistUseService {
             }
         }
         LoginUser user = support.user();
+        OffsetDateTime submittedAt = support.now();
+        LambdaUpdateWrapper<CssdApplyBill> submitUw = new LambdaUpdateWrapper<CssdApplyBill>()
+                .eq(CssdApplyBill::getId, bill.getId())
+                .eq(CssdApplyBill::getBillStatus, "draft")
+                .set(CssdApplyBill::getBillStatus, "submitted")
+                .set(CssdApplyBill::getSubmittedAt, submittedAt)
+                .set(CssdApplyBill::getUpdatedBy, user.getStaffId())
+                .set(CssdApplyBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdApplyBill::getUpdatedByName, user.getStaffName());
+        if (bill.getFormNo() != null && !bill.getFormNo().isBlank()) {
+            submitUw.set(CssdApplyBill::getFormNo, bill.getFormNo());
+        }
+        int submitted = applyBillMapper.update(null, submitUw);
+        if (submitted != 1) {
+            throw new BizException("仅未提交单据可提交");
+        }
         bill.setBillStatus("submitted");
-        bill.setSubmittedAt(support.now());
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        applyBillMapper.updateById(bill);
+        bill.setSubmittedAt(submittedAt);
         if (warehouseBill) {
             issueWarehouseStock(bill);
         }
@@ -208,11 +221,17 @@ public class DistUseService {
             throw new BizException("已经出库的申领单不能作废");
         }
         LoginUser user = support.user();
+        int voided = applyBillMapper.update(null, new LambdaUpdateWrapper<CssdApplyBill>()
+                .eq(CssdApplyBill::getId, bill.getId())
+                .eq(CssdApplyBill::getBillStatus, "submitted")
+                .set(CssdApplyBill::getBillStatus, "voided")
+                .set(CssdApplyBill::getUpdatedBy, user.getStaffId())
+                .set(CssdApplyBill::getUpdatedByNo, user.getStaffNo())
+                .set(CssdApplyBill::getUpdatedByName, user.getStaffName()));
+        if (voided != 1) {
+            throw new BizException("仅待发放且未出库的申领单可作废");
+        }
         bill.setBillStatus("voided");
-        bill.setUpdatedBy(user.getStaffId());
-        bill.setUpdatedByNo(user.getStaffNo());
-        bill.setUpdatedByName(user.getStaffName());
-        applyBillMapper.updateById(bill);
         return bill;
     }
 
@@ -387,8 +406,13 @@ public class DistUseService {
             if (inst.getLocDeptId() == null || inst.getLocDeptId().isBlank()) {
                 throw new BizException("包未发放到科室: " + inst.getBarcode());
             }
-            inst.setStatus("received");
-            instanceMapper.updateById(inst);
+            int received = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "distributed")
+                    .set(CssdPackInstance::getStatus, "received"));
+            if (received != 1) {
+                throw new BizException("该包已签收或状态已变化: " + inst.getBarcode());
+            }
             if (inst.getDistBillId() != null && !inst.getDistBillId().isBlank()) {
                 distIds.put(inst.getDistBillId(), Boolean.TRUE);
             }
@@ -412,12 +436,14 @@ public class DistUseService {
                     break;
                 }
             }
-            if (!pending) {
-                dist.setReceiverId(user.getStaffId());
-                dist.setReceiverNo(user.getStaffNo());
-                dist.setReceiverName(user.getStaffName());
-                dist.setReceivedAt(support.now());
-                distBillMapper.updateById(dist);
+            if (!pending && dist.getReceivedAt() == null) {
+                distBillMapper.update(null, new LambdaUpdateWrapper<CssdDistBill>()
+                        .eq(CssdDistBill::getId, dist.getId())
+                        .isNull(CssdDistBill::getReceivedAt)
+                        .set(CssdDistBill::getReceiverId, user.getStaffId())
+                        .set(CssdDistBill::getReceiverNo, user.getStaffNo())
+                        .set(CssdDistBill::getReceiverName, user.getStaffName())
+                        .set(CssdDistBill::getReceivedAt, support.now()));
             }
         }
         return count;
@@ -978,7 +1004,9 @@ public class DistUseService {
                     ? mustWarehouseIssuable(barcode, apply.getWarehouseId())
                     : mustIssuable(barcode);
             CssdApplyItem applyItem = matchApplyItem(apply.getId(), inst.getTemplateId());
-            if (applyItem.getDistQty() + 1 > applyItem.getQty()) {
+            int distQty = applyItem.getDistQty() == null ? 0 : applyItem.getDistQty();
+            int qty = applyItem.getQty() == null ? 0 : applyItem.getQty();
+            if (distQty + 1 > qty) {
                 throw new BizException("可少发不可多发: " + inst.getTemplateName());
             }
             CssdDistItem di = new CssdDistItem();
@@ -999,17 +1027,32 @@ public class DistUseService {
             di.setDeviceNo(inst.getDeviceNo());
             di.setLoadNo(inst.getSterLoadNo());
             distItemMapper.insert(di);
-            applyItem.setDistQty(applyItem.getDistQty() + 1);
-            applyItemMapper.updateById(applyItem);
-            inst.setStatus(autoReceive ? "received" : "distributed");
-            inst.setApplyBillId(apply.getId());
-            inst.setApplyBillNo(apply.getBillNo());
-            inst.setDistBillId(dist.getId());
-            inst.setDistBillNo(dist.getBillNo());
-            inst.setLocDeptId(apply.getDeptId());
-            inst.setLocDeptCode(apply.getDeptCode());
-            inst.setLocDeptName(apply.getDeptName());
-            instanceMapper.updateById(inst);
+            int itemUpdated = applyItemMapper.update(null, new LambdaUpdateWrapper<CssdApplyItem>()
+                    .eq(CssdApplyItem::getId, applyItem.getId())
+                    .apply("COALESCE(dist_qty, 0) = {0}", distQty)
+                    .apply("COALESCE(dist_qty, 0) < COALESCE(qty, 0)")
+                    .setSql("dist_qty = COALESCE(dist_qty, 0) + 1"));
+            if (itemUpdated != 1) {
+                throw new BizException("可少发不可多发: " + inst.getTemplateName());
+            }
+            applyItem.setDistQty(distQty + 1);
+            String fromStatus = inst.getStatus();
+            String toStatus = autoReceive ? "received" : "distributed";
+            int instUpdated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, fromStatus)
+                    .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                    .set(CssdPackInstance::getStatus, toStatus)
+                    .set(CssdPackInstance::getApplyBillId, apply.getId())
+                    .set(CssdPackInstance::getApplyBillNo, apply.getBillNo())
+                    .set(CssdPackInstance::getDistBillId, dist.getId())
+                    .set(CssdPackInstance::getDistBillNo, dist.getBillNo())
+                    .set(CssdPackInstance::getLocDeptId, apply.getDeptId())
+                    .set(CssdPackInstance::getLocDeptCode, apply.getDeptCode())
+                    .set(CssdPackInstance::getLocDeptName, apply.getDeptName()));
+            if (instUpdated != 1) {
+                throw new BizException("当前状态不得发放: " + inst.getBarcode());
+            }
         }
         refreshApplyStatus(apply);
         return dist;
@@ -1023,17 +1066,38 @@ public class DistUseService {
             throw new BizException("发放单不存在");
         }
         support.requireOrg(dist.getOrgId());
+        if (dist.getReceivedAt() != null) {
+            throw new BizException("该发放单已签收");
+        }
+        int billUpdated = distBillMapper.update(null, new LambdaUpdateWrapper<CssdDistBill>()
+                .eq(CssdDistBill::getId, dist.getId())
+                .isNull(CssdDistBill::getReceivedAt)
+                .set(CssdDistBill::getReceiverId, user.getStaffId())
+                .set(CssdDistBill::getReceiverNo, user.getStaffNo())
+                .set(CssdDistBill::getReceiverName, user.getStaffName())
+                .set(CssdDistBill::getReceivedAt, support.now()));
+        if (billUpdated != 1) {
+            throw new BizException("该发放单已签收");
+        }
         dist.setReceiverId(user.getStaffId());
         dist.setReceiverNo(user.getStaffNo());
         dist.setReceiverName(user.getStaffName());
         dist.setReceivedAt(support.now());
-        distBillMapper.updateById(dist);
         for (CssdDistItem di : distItemMapper.selectList(new LambdaQueryWrapper<CssdDistItem>()
                 .eq(CssdDistItem::getBillId, distId))) {
             CssdPackInstance inst = instanceMapper.selectById(di.getInstanceId());
-            if ("distributed".equals(inst.getStatus())) {
-                inst.setStatus("received");
-                instanceMapper.updateById(inst);
+            if (inst == null) {
+                throw new BizException("包不存在");
+            }
+            if (!"distributed".equals(inst.getStatus())) {
+                throw new BizException("仅已发放待签收的包可签收: " + inst.getBarcode());
+            }
+            int received = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "distributed")
+                    .set(CssdPackInstance::getStatus, "received"));
+            if (received != 1) {
+                throw new BizException("该包已签收或状态已变化: " + inst.getBarcode());
             }
         }
         return dist;
@@ -1052,8 +1116,17 @@ public class DistUseService {
         if (support.isExpired(inst)) {
             throw new BizException("过期包不得退无菌库，请污染回收");
         }
-        inst.setStatus(Integer.valueOf(1).equals(inst.getNeedStore()) ? "stored" : "released");
-        instanceMapper.updateById(inst);
+        requireNotIsolated(inst, "退无菌库");
+        String toStatus = Integer.valueOf(1).equals(inst.getNeedStore()) ? "stored" : "released";
+        int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .eq(CssdPackInstance::getStatus, "received")
+                .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                .set(CssdPackInstance::getStatus, toStatus));
+        if (updated != 1) {
+            throw new BizException("包状态已变化，不能退无菌库: " + inst.getBarcode());
+        }
+        inst.setStatus(toStatus);
         return inst;
     }
 
@@ -1119,6 +1192,7 @@ public class DistUseService {
             if (support.isExpired(inst) || "recalled".equals(inst.getStatus()) || inst.getReleasedAt() == null) {
                 throw new BizException("过期/召回/未放行包不得术前使用");
             }
+            requireNotIsolated(inst, "术前使用");
             CssdUseCheckItem ui = new CssdUseCheckItem();
             ui.setId(support.id());
             ui.setCheckId(chk.getId());
@@ -1135,6 +1209,23 @@ public class DistUseService {
             ui.setQtyOk(1);
             ui.setSterOk(1);
             useCheckItemMapper.insert(ui);
+            int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "received")
+                    .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                    .set(CssdPackInstance::getStatus, "pre_checked")
+                    .set(CssdPackInstance::getPatientNo, chk.getPatientNo())
+                    .set(CssdPackInstance::getPatientName, chk.getPatientName())
+                    .set(CssdPackInstance::getBedNo, chk.getBedNo())
+                    .set(CssdPackInstance::getSurgeonId, chk.getSurgeonId())
+                    .set(CssdPackInstance::getSurgeonNo, chk.getSurgeonNo())
+                    .set(CssdPackInstance::getSurgeonName, chk.getSurgeonName())
+                    .set(CssdPackInstance::getSurgeryName, chk.getSurgeryName())
+                    .set(CssdPackInstance::getHisPatientId, chk.getHisPatientId())
+                    .set(CssdPackInstance::getHisEncounterId, chk.getHisEncounterId()));
+            if (updated != 1) {
+                throw new BizException("包状态已变化，不能术前核准: " + barcode);
+            }
             inst.setStatus("pre_checked");
             inst.setPatientNo(chk.getPatientNo());
             inst.setPatientName(chk.getPatientName());
@@ -1145,7 +1236,6 @@ public class DistUseService {
             inst.setSurgeryName(chk.getSurgeryName());
             inst.setHisPatientId(chk.getHisPatientId());
             inst.setHisEncounterId(chk.getHisEncounterId());
-            instanceMapper.updateById(inst);
             writeHis(inst, chk);
         }
         List<String> lotIds = (List<String>) body.get("onceLotIds");
@@ -1185,6 +1275,10 @@ public class DistUseService {
             if (inst == null) {
                 throw new BizException("包不存在");
             }
+            if (!"pre_checked".equals(inst.getStatus())) {
+                throw new BizException("术后核准须已术前核准: " + barcode);
+            }
+            requireNotIsolated(inst, "术后使用");
             CssdUseCheckItem ui = new CssdUseCheckItem();
             ui.setId(support.id());
             ui.setCheckId(chk.getId());
@@ -1196,9 +1290,13 @@ public class DistUseService {
             ui.setTemplateCode(inst.getTemplateCode());
             ui.setTemplateName(inst.getTemplateName());
             useCheckItemMapper.insert(ui);
-            if ("pre_checked".equals(inst.getStatus())) {
-                inst.setStatus("used");
-                instanceMapper.updateById(inst);
+            int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "pre_checked")
+                    .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                    .set(CssdPackInstance::getStatus, "used"));
+            if (updated != 1) {
+                throw new BizException("包状态已变化，不能术后核准: " + barcode);
             }
         }
         return chk;
@@ -1236,6 +1334,9 @@ public class DistUseService {
         if (isTest(inst.getPackCategory())) {
             throw new BizException("试验包不得发放临床");
         }
+        if (Integer.valueOf(1).equals(inst.getIsolateFlag())) {
+            throw new BizException("隔离包不得发放");
+        }
         if (Integer.valueOf(1).equals(inst.getNeedStore())) {
             if (!"stored".equals(inst.getStatus())) {
                 throw new BizException("常规包须先入库再发放");
@@ -1253,6 +1354,9 @@ public class DistUseService {
             throw new BizException("包不存在: " + barcode);
         }
         support.requireOrg(inst.getOrgId());
+        if (inst.getLegalPrintedAt() == null) {
+            throw new BizException("未打法规签不得发放: " + barcode);
+        }
         if (support.isExpired(inst)) {
             throw new BizException("过期不得发放");
         }
@@ -1287,8 +1391,8 @@ public class DistUseService {
     private void refreshApplyStatus(CssdApplyBill apply) {
         List<CssdApplyItem> items = applyItemMapper.selectList(new LambdaQueryWrapper<CssdApplyItem>()
                 .eq(CssdApplyItem::getBillId, apply.getId()));
-        boolean all = items.stream().allMatch(i -> i.getDistQty() >= i.getQty());
-        boolean any = items.stream().anyMatch(i -> i.getDistQty() > 0);
+        boolean all = items.stream().allMatch(i -> nvlQty(i.getDistQty()) >= nvlQty(i.getQty()));
+        boolean any = items.stream().anyMatch(i -> nvlQty(i.getDistQty()) > 0);
         apply.setBillStatus(all ? "closed" : (any ? "partial" : "submitted"));
         applyBillMapper.updateById(apply);
     }
@@ -1382,6 +1486,10 @@ public class DistUseService {
         if (support.isExpired(inst)) {
             throw new BizException("过期包不得使用登记");
         }
+        if ("recalled".equals(inst.getStatus())) {
+            throw new BizException("召回包不得使用登记: " + inst.getBarcode());
+        }
+        requireNotIsolated(inst, "使用登记");
         CssdApplyBill packApply = clinicalApplyOf(inst, new LinkedHashMap<>());
         if (packApply == null || !apply.getId().equals(packApply.getId())) {
             throw new BizException("该包不属于当前使用登记单");
@@ -1470,24 +1578,49 @@ public class DistUseService {
         chk.setCheckerNo(user.getStaffNo());
         chk.setCheckerName(user.getStaffName());
         chk.setCheckedAt(support.now());
+        int claimed = useCheckMapper.update(null, new LambdaUpdateWrapper<CssdUseCheck>()
+                .eq(CssdUseCheck::getId, chk.getId())
+                .and(w -> w.isNull(CssdUseCheck::getCheckStatus).or().ne(CssdUseCheck::getCheckStatus, "submitted"))
+                .set(CssdUseCheck::getRemark, chk.getRemark())
+                .set(CssdUseCheck::getCheckerId, user.getStaffId())
+                .set(CssdUseCheck::getCheckerNo, user.getStaffNo())
+                .set(CssdUseCheck::getCheckerName, user.getStaffName())
+                .set(CssdUseCheck::getCheckedAt, support.now())
+                .set(CssdUseCheck::getCheckStatus, "submitted"));
+        if (claimed != 1) {
+            throw new BizException("该使用登记已确认使用");
+        }
+        chk.setCheckerId(user.getStaffId());
+        chk.setCheckerNo(user.getStaffNo());
+        chk.setCheckerName(user.getStaffName());
+        chk.setCheckedAt(support.now());
         chk.setCheckStatus("submitted");
-        useCheckMapper.updateById(chk);
         for (CssdUseCheckItem item : items) {
             CssdPackInstance inst = item.getInstanceId() == null ? null : instanceMapper.selectById(item.getInstanceId());
             if (inst == null) {
-                continue;
+                throw new BizException("包不存在");
             }
             support.requireOrg(inst.getOrgId());
             if (!"received".equals(inst.getStatus())) {
                 throw new BizException("包状态已变化，无法确认使用: " + inst.getBarcode());
             }
-            inst.setStatus("used");
-            inst.setPatientNo(chk.getPatientNo());
-            inst.setPatientName(chk.getPatientName());
-            inst.setBedNo(chk.getBedNo());
-            inst.setSurgeryName(chk.getSurgeryName());
-            inst.setSurgeryCode(firstText(chk.getSurgeryRoom(), chk.getSurgeryCode()));
-            instanceMapper.updateById(inst);
+            if (support.isExpired(inst)) {
+                throw new BizException("过期包不得确认使用: " + inst.getBarcode());
+            }
+            requireNotIsolated(inst, "确认使用");
+            int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "received")
+                    .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                    .set(CssdPackInstance::getStatus, "used")
+                    .set(CssdPackInstance::getPatientNo, chk.getPatientNo())
+                    .set(CssdPackInstance::getPatientName, chk.getPatientName())
+                    .set(CssdPackInstance::getBedNo, chk.getBedNo())
+                    .set(CssdPackInstance::getSurgeryName, chk.getSurgeryName())
+                    .set(CssdPackInstance::getSurgeryCode, firstText(chk.getSurgeryRoom(), chk.getSurgeryCode())));
+            if (updated != 1) {
+                throw new BizException("包状态已变化，无法确认使用: " + inst.getBarcode());
+            }
         }
         return deptUseRegDetail(applyId);
     }
@@ -1502,24 +1635,11 @@ public class DistUseService {
         support.requireOrg(chk.getOrgId());
         List<CssdUseCheckItem> items = useCheckItemMapper.selectList(new LambdaQueryWrapper<CssdUseCheckItem>()
                 .eq(CssdUseCheckItem::getCheckId, chk.getId()));
-        if ("submitted".equals(chk.getCheckStatus())) {
-            for (CssdUseCheckItem item : items) {
-                CssdPackInstance inst = item.getInstanceId() == null ? null : instanceMapper.selectById(item.getInstanceId());
-                if (inst == null) {
-                    continue;
-                }
-                support.requireOrg(inst.getOrgId());
-                if (List.of("used", "pre_checked").contains(inst.getStatus())) {
-                    inst.setStatus("received");
-                    instanceMapper.updateById(inst);
-                }
-            }
-        }
-        for (CssdUseCheckItem item : items) {
-            useCheckItemMapper.deleteById(item.getId());
-        }
-        useCheckMapper.update(null, new LambdaUpdateWrapper<CssdUseCheck>()
+        String fromStatus = chk.getCheckStatus();
+        int claimed = useCheckMapper.update(null, new LambdaUpdateWrapper<CssdUseCheck>()
                 .eq(CssdUseCheck::getId, chk.getId())
+                .eq(fromStatus != null, CssdUseCheck::getCheckStatus, fromStatus)
+                .isNull(fromStatus == null, CssdUseCheck::getCheckStatus)
                 .set(CssdUseCheck::getCheckStatus, "draft")
                 .set(CssdUseCheck::getCheckedAt, null)
                 .set(CssdUseCheck::getCheckerId, null)
@@ -1528,6 +1648,30 @@ public class DistUseService {
                 .set(CssdUseCheck::getScannerId, null)
                 .set(CssdUseCheck::getScannerNo, null)
                 .set(CssdUseCheck::getScannerName, null));
+        if (claimed != 1) {
+            throw new BizException("使用登记状态已变化，不能取消");
+        }
+        if ("submitted".equals(fromStatus)) {
+            for (CssdUseCheckItem item : items) {
+                CssdPackInstance inst = item.getInstanceId() == null ? null : instanceMapper.selectById(item.getInstanceId());
+                if (inst == null) {
+                    continue;
+                }
+                support.requireOrg(inst.getOrgId());
+                if (List.of("used", "pre_checked").contains(inst.getStatus())) {
+                    int reverted = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                            .eq(CssdPackInstance::getId, inst.getId())
+                            .eq(CssdPackInstance::getStatus, inst.getStatus())
+                            .set(CssdPackInstance::getStatus, "received"));
+                    if (reverted != 1) {
+                        throw new BizException("包状态已变化，不能取消使用: " + inst.getBarcode());
+                    }
+                }
+            }
+        }
+        for (CssdUseCheckItem item : items) {
+            useCheckItemMapper.deleteById(item.getId());
+        }
         return deptUseRegDetail(applyId);
     }
 
@@ -1921,6 +2065,16 @@ public class DistUseService {
 
     private boolean isTest(String cat) {
         return cat != null && cat.startsWith("test_");
+    }
+
+    private void requireNotIsolated(CssdPackInstance inst, String action) {
+        if (Integer.valueOf(1).equals(inst.getIsolateFlag())) {
+            throw new BizException("隔离包不得" + action + ": " + inst.getBarcode());
+        }
+    }
+
+    private int nvlQty(Integer qty) {
+        return qty == null ? 0 : qty;
     }
 
     private static String str(Object o) {

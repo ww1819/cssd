@@ -1,6 +1,7 @@
 package com.cssd.flow;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cssd.common.BizException;
 import com.cssd.infra.entity.CssdDept;
 import com.cssd.infra.entity.CssdOnceIo;
@@ -158,6 +159,7 @@ public class BypassService {
         support.requireOrg(lot.getOrgId());
         String kind = str(body.getOrDefault("ioKind", "in"));
         int qty = body.get("qty") instanceof Number n ? n.intValue() : 1;
+        int onHand = lot.getQtyOnHand() == null ? 0 : lot.getQtyOnHand();
         if ("out".equals(kind)) {
             if (Integer.valueOf(1).equals(lot.getIsBlocked())) {
                 throw new BizException("批次已禁用");
@@ -165,14 +167,33 @@ public class BypassService {
             if (lot.getExpireDate() != null && lot.getExpireDate().isBefore(LocalDate.now())) {
                 throw new BizException("批次已过期");
             }
-            if (lot.getQtyOnHand() < qty) {
+            if (onHand < qty) {
                 throw new BizException("库存不足");
             }
-            lot.setQtyOnHand(lot.getQtyOnHand() - qty);
+            int updated = lotMapper.update(null, new LambdaUpdateWrapper<CssdOnceLot>()
+                    .eq(CssdOnceLot::getId, lot.getId())
+                    .ge(CssdOnceLot::getQtyOnHand, qty)
+                    .and(w -> w.isNull(CssdOnceLot::getIsBlocked).or().ne(CssdOnceLot::getIsBlocked, 1))
+                    .set(CssdOnceLot::getQtyOnHand, onHand - qty));
+            if (updated != 1) {
+                throw new BizException("库存不足");
+            }
+            lot.setQtyOnHand(onHand - qty);
         } else {
-            lot.setQtyOnHand(lot.getQtyOnHand() + qty);
+            LambdaUpdateWrapper<CssdOnceLot> inUw = new LambdaUpdateWrapper<CssdOnceLot>()
+                    .eq(CssdOnceLot::getId, lot.getId())
+                    .set(CssdOnceLot::getQtyOnHand, onHand + qty);
+            if (lot.getQtyOnHand() == null) {
+                inUw.isNull(CssdOnceLot::getQtyOnHand);
+            } else {
+                inUw.eq(CssdOnceLot::getQtyOnHand, lot.getQtyOnHand());
+            }
+            int updated = lotMapper.update(null, inUw);
+            if (updated != 1) {
+                throw new BizException("批次库存已变化，请重试");
+            }
+            lot.setQtyOnHand(onHand + qty);
         }
-        lotMapper.updateById(lot);
         CssdOnceIo io = new CssdOnceIo();
         io.setId(support.id());
         String ioOrgId = support.writeOrgId(lot.getOrgId());

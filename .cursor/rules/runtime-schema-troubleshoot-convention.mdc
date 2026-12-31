@@ -1,0 +1,15 @@
+---
+description: 运行时缺表缺列与 Flyway 版本排错
+alwaysApply: true
+---
+
+# 运行时结构排错
+
+用户报页面打不开、接口 500，或日志含 `does not exist` / `BadSqlGrammar` 时：
+
+1. 先对齐真实异常：接口 URL 与 ERROR 栈。禁止只凭口语定责。
+2. 结构错误优先：查实体和迁移是否已有该列，再查 Flyway 是否执行到该版本。
+3. `docs/sql/pgsql/` 与 `classpath:db/migration` 必须同名同内容。只改文档目录不会迁库。
+4. 禁止改已经执行过的迁移内容。缺列用新版本 `ADD COLUMN IF NOT EXISTS`。
+5. 业务主路径禁止吞掉缺表异常。
+6. 发版前跑 `python tools/scan_conventions.py`。

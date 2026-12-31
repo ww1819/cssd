@@ -225,12 +225,20 @@ public class SterMonitorService {
         if (items(loadId).isEmpty()) {
             throw new BizException("请先装载器械包");
         }
-        load.setLoadStatus("loaded");
-        load.setLoadedAt(support.now());
-        if (load.getStartedAt() == null) {
-            load.setStartedAt(support.now());
+        OffsetDateTime loadedAt = support.now();
+        OffsetDateTime startedAt = load.getStartedAt() == null ? loadedAt : load.getStartedAt();
+        int confirmed = loadMapper.update(null, new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .eq(CssdSterLoad::getLoadStatus, "draft")
+                .set(CssdSterLoad::getLoadStatus, "loaded")
+                .set(CssdSterLoad::getLoadedAt, loadedAt)
+                .set(CssdSterLoad::getStartedAt, startedAt));
+        if (confirmed != 1) {
+            throw new BizException("仅待装载锅次可确认装载");
         }
-        loadMapper.updateById(load);
+        load.setLoadStatus("loaded");
+        load.setLoadedAt(loadedAt);
+        load.setStartedAt(startedAt);
         return load;
     }
 
@@ -250,28 +258,50 @@ public class SterMonitorService {
         if (deviceBlocked(load.getDeviceId())) {
             throw new BizException("该灭菌器生物失败后尚未再次合格，禁止临床锅");
         }
+        OffsetDateTime now = support.now();
+        OffsetDateTime startedAt = load.getStartedAt() == null ? now : load.getStartedAt();
+        OffsetDateTime loadedAt = load.getLoadedAt() == null ? now : load.getLoadedAt();
+        int started = loadMapper.update(null, new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .in(CssdSterLoad::getLoadStatus, "draft", "loaded")
+                .set(CssdSterLoad::getLoadStatus, "running")
+                .set(CssdSterLoad::getStartedAt, startedAt)
+                .set(CssdSterLoad::getLoadedAt, loadedAt)
+                .set(CssdSterLoad::getSterStartedAt, now));
+        if (started != 1) {
+            throw new BizException("仅已装载锅次可开始灭菌");
+        }
         load.setLoadStatus("running");
-        if (load.getStartedAt() == null) {
-            load.setStartedAt(support.now());
-        }
-        if (load.getLoadedAt() == null) {
-            load.setLoadedAt(support.now());
-        }
-        load.setSterStartedAt(support.now());
-        loadMapper.updateById(load);
+        load.setStartedAt(startedAt);
+        load.setLoadedAt(loadedAt);
+        load.setSterStartedAt(now);
         for (CssdSterLoadItem it : items(loadId)) {
             CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
-            inst.setStatus("in_ster");
-            inst.setSterLoadId(load.getId());
-            inst.setSterLoadNo(load.getLoadNo());
-            inst.setDeviceId(load.getDeviceId());
-            inst.setDeviceCode(load.getDeviceCode());
-            inst.setDeviceName(load.getDeviceName());
-            inst.setDeviceNo(load.getDeviceNo());
-            inst.setProgramId(load.getProgramId());
-            inst.setProgramCode(load.getProgramCode());
-            inst.setProgramName(load.getProgramName());
-            instanceMapper.updateById(inst);
+            if (inst == null) {
+                throw new BizException("包不存在");
+            }
+            support.requireOrg(inst.getOrgId());
+            if (!"loan".equals(inst.getPackCategory())) {
+                support.requireStatus(inst, "checked");
+            } else if (!"checked".equals(inst.getStatus()) && !"packed".equals(inst.getStatus())) {
+                throw new BizException("寄消包状态不可装锅");
+            }
+            int instUpdated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, inst.getStatus())
+                    .set(CssdPackInstance::getStatus, "in_ster")
+                    .set(CssdPackInstance::getSterLoadId, load.getId())
+                    .set(CssdPackInstance::getSterLoadNo, load.getLoadNo())
+                    .set(CssdPackInstance::getDeviceId, load.getDeviceId())
+                    .set(CssdPackInstance::getDeviceCode, load.getDeviceCode())
+                    .set(CssdPackInstance::getDeviceName, load.getDeviceName())
+                    .set(CssdPackInstance::getDeviceNo, load.getDeviceNo())
+                    .set(CssdPackInstance::getProgramId, load.getProgramId())
+                    .set(CssdPackInstance::getProgramCode, load.getProgramCode())
+                    .set(CssdPackInstance::getProgramName, load.getProgramName()));
+            if (instUpdated != 1) {
+                throw new BizException("包状态已变化，不能开始灭菌: " + inst.getBarcode());
+            }
         }
         return load;
     }
@@ -285,31 +315,55 @@ public class SterMonitorService {
         LocalDate sterDate = body.get("sterilizeDate") != null
                 ? LocalDate.parse(String.valueOf(body.get("sterilizeDate")))
                 : LocalDate.now();
-        load.setLoadStatus("finished");
-        load.setFinishedAt(support.now());
-        if (load.getReviewStatus() == null || load.getReviewStatus().isBlank()) {
-            load.setReviewStatus("pending");
-        }
-        load.setSterilizeDate(sterDate);
+        OffsetDateTime finishedAt = support.now();
+        String reviewStatus = load.getReviewStatus() == null || load.getReviewStatus().isBlank()
+                ? "pending" : load.getReviewStatus();
+        String paramsJson = load.getParamsJson();
         if (body.get("paramsJson") != null) {
             try {
-                load.setParamsJson(objectMapper.writeValueAsString(body.get("paramsJson")));
+                paramsJson = objectMapper.writeValueAsString(body.get("paramsJson"));
             } catch (Exception e) {
-                load.setParamsJson(String.valueOf(body.get("paramsJson")));
+                paramsJson = String.valueOf(body.get("paramsJson"));
             }
         }
-        load.setReportUrl(str(body.get("reportUrl")));
-        loadMapper.updateById(load);
+        String reportUrl = str(body.get("reportUrl"));
+        int finished = loadMapper.update(null, new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .eq(CssdSterLoad::getLoadStatus, "running")
+                .set(CssdSterLoad::getLoadStatus, "finished")
+                .set(CssdSterLoad::getFinishedAt, finishedAt)
+                .set(CssdSterLoad::getReviewStatus, reviewStatus)
+                .set(CssdSterLoad::getSterilizeDate, sterDate)
+                .set(CssdSterLoad::getParamsJson, paramsJson)
+                .set(CssdSterLoad::getReportUrl, reportUrl));
+        if (finished != 1) {
+            throw new BizException("仅进行中锅次可结束");
+        }
+        load.setLoadStatus("finished");
+        load.setFinishedAt(finishedAt);
+        load.setReviewStatus(reviewStatus);
+        load.setSterilizeDate(sterDate);
+        load.setParamsJson(paramsJson);
+        load.setReportUrl(reportUrl);
         for (CssdSterLoadItem it : items(loadId)) {
             CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
-            inst.setStatus("ster_done");
-            inst.setSterilizedAt(load.getFinishedAt());
-            inst.setSterilizeDate(sterDate);
+            if (inst == null) {
+                throw new BizException("包不存在");
+            }
             int days = inst.getShelfLifeDays() == null ? 14 : inst.getShelfLifeDays();
-            inst.setExpireDate(sterDate.plusDays(days));
-            instanceMapper.updateById(inst);
+            LocalDate expireDate = sterDate.plusDays(days);
+            int instUpdated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, "in_ster")
+                    .set(CssdPackInstance::getStatus, "ster_done")
+                    .set(CssdPackInstance::getSterilizedAt, finishedAt)
+                    .set(CssdPackInstance::getSterilizeDate, sterDate)
+                    .set(CssdPackInstance::getExpireDate, expireDate));
+            if (instUpdated != 1) {
+                throw new BizException("包状态已变化，不能结束灭菌: " + inst.getBarcode());
+            }
             it.setSterilizeDate(sterDate);
-            it.setExpireDate(inst.getExpireDate());
+            it.setExpireDate(expireDate);
             loadItemMapper.updateById(it);
         }
         return load;
@@ -321,9 +375,20 @@ public class SterMonitorService {
         if (inst == null) {
             throw new BizException("实例不存在");
         }
+        support.requireOrg(inst.getOrgId());
+        if (!"in_ster".equals(inst.getStatus()) && !"ster_done".equals(inst.getStatus())) {
+            throw new BizException("仅灭菌中或灭菌完成的包可登记湿包失败");
+        }
+        int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .in(CssdPackInstance::getStatus, "in_ster", "ster_done")
+                .set(CssdPackInstance::getStatus, "ster_failed")
+                .set(CssdPackInstance::getRemark, reason));
+        if (updated != 1) {
+            throw new BizException("包状态已变化，不能登记湿包失败: " + inst.getBarcode());
+        }
         inst.setStatus("ster_failed");
         inst.setRemark(reason);
-        instanceMapper.updateById(inst);
         return inst;
     }
 
@@ -398,15 +463,30 @@ public class SterMonitorService {
         if ("reviewed".equals(load.getReviewStatus()) || load.getReviewedAt() != null) {
             throw new BizException("该锅次已复核");
         }
+        OffsetDateTime now = support.now();
+        LambdaUpdateWrapper<CssdSterLoad> uw = new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .eq(CssdSterLoad::getLoadStatus, "finished")
+                .isNull(CssdSterLoad::getReviewedAt)
+                .and(w -> w.isNull(CssdSterLoad::getReviewStatus).or().ne(CssdSterLoad::getReviewStatus, "reviewed"))
+                .set(CssdSterLoad::getReviewStatus, "reviewed")
+                .set(CssdSterLoad::getReviewedAt, now)
+                .set(CssdSterLoad::getReviewStaffId, user.getStaffId())
+                .set(CssdSterLoad::getReviewStaffNo, user.getStaffNo())
+                .set(CssdSterLoad::getReviewStaffName, user.getStaffName());
+        if (load.getStoreStatus() == null || load.getStoreStatus().isBlank()) {
+            uw.set(CssdSterLoad::getStoreStatus, "pending");
+            load.setStoreStatus("pending");
+        }
+        int updated = loadMapper.update(null, uw);
+        if (updated != 1) {
+            throw new BizException("该锅次已复核");
+        }
         load.setReviewStatus("reviewed");
-        load.setReviewedAt(support.now());
+        load.setReviewedAt(now);
         load.setReviewStaffId(user.getStaffId());
         load.setReviewStaffNo(user.getStaffNo());
         load.setReviewStaffName(user.getStaffName());
-        if (load.getStoreStatus() == null || load.getStoreStatus().isBlank()) {
-            load.setStoreStatus("pending");
-        }
-        loadMapper.updateById(load);
         return load;
     }
 
@@ -433,38 +513,65 @@ public class SterMonitorService {
         }
         support.requireOrg(warehouse.getOrgId());
         OffsetDateTime now = support.now();
+        LambdaUpdateWrapper<CssdSterLoad> claim = new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .isNull(CssdSterLoad::getStoredAt)
+                .and(w -> w.isNull(CssdSterLoad::getStoreStatus).or().ne(CssdSterLoad::getStoreStatus, "stored"))
+                .set(CssdSterLoad::getStoreStatus, "stored")
+                .set(CssdSterLoad::getStoredAt, now)
+                .set(CssdSterLoad::getStoreStaffId, user.getStaffId())
+                .set(CssdSterLoad::getStoreStaffNo, user.getStaffNo())
+                .set(CssdSterLoad::getStoreStaffName, user.getStaffName())
+                .set(CssdSterLoad::getWarehouseId, warehouse.getId())
+                .set(CssdSterLoad::getWarehouseCode, warehouse.getWarehouseCode())
+                .set(CssdSterLoad::getWarehouseName, warehouse.getWarehouseName());
+        if (load.getCountStatus() == null || load.getCountStatus().isBlank()) {
+            claim.set(CssdSterLoad::getCountStatus, "pending");
+            load.setCountStatus("pending");
+        }
+        int claimed = loadMapper.update(null, claim);
+        if (claimed != 1) {
+            throw new BizException("该锅次已入库");
+        }
         for (CssdSterLoadItem it : items(loadId)) {
             CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
             if (inst == null) {
-                continue;
+                throw new BizException("包不存在");
             }
             support.requireOrg(inst.getOrgId());
             if ("ster_failed".equals(inst.getStatus()) || isTest(inst.getPackCategory())) {
                 continue;
             }
-            inst.setSterLoadId(load.getId());
-            inst.setSterLoadNo(load.getLoadNo());
-            inst.setDeviceId(load.getDeviceId());
-            inst.setDeviceCode(load.getDeviceCode());
-            inst.setDeviceName(load.getDeviceName());
-            inst.setDeviceNo(load.getDeviceNo());
-            inst.setWarehouseId(warehouse.getId());
-            inst.setWarehouseCode(warehouse.getWarehouseCode());
-            inst.setWarehouseName(warehouse.getWarehouseName());
+            String fromStatus = inst.getStatus();
+            LambdaUpdateWrapper<CssdPackInstance> instUw = new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, fromStatus)
+                    .set(CssdPackInstance::getSterLoadId, load.getId())
+                    .set(CssdPackInstance::getSterLoadNo, load.getLoadNo())
+                    .set(CssdPackInstance::getDeviceId, load.getDeviceId())
+                    .set(CssdPackInstance::getDeviceCode, load.getDeviceCode())
+                    .set(CssdPackInstance::getDeviceName, load.getDeviceName())
+                    .set(CssdPackInstance::getDeviceNo, load.getDeviceNo())
+                    .set(CssdPackInstance::getWarehouseId, warehouse.getId())
+                    .set(CssdPackInstance::getWarehouseCode, warehouse.getWarehouseCode())
+                    .set(CssdPackInstance::getWarehouseName, warehouse.getWarehouseName());
             if (Integer.valueOf(0).equals(inst.getNeedStore())) {
-                inst.setStatus("released");
-                inst.setReleasedAt(now);
-                inst.setReleaseStaffId(user.getStaffId());
-                inst.setReleaseStaffNo(user.getStaffNo());
-                inst.setReleaseStaffName(user.getStaffName());
+                instUw.set(CssdPackInstance::getStatus, "released")
+                        .set(CssdPackInstance::getReleasedAt, now)
+                        .set(CssdPackInstance::getReleaseStaffId, user.getStaffId())
+                        .set(CssdPackInstance::getReleaseStaffNo, user.getStaffNo())
+                        .set(CssdPackInstance::getReleaseStaffName, user.getStaffName());
             } else {
-                inst.setStatus("stored");
-                inst.setStoredAt(now);
-                inst.setStoreStaffId(user.getStaffId());
-                inst.setStoreStaffNo(user.getStaffNo());
-                inst.setStoreStaffName(user.getStaffName());
+                instUw.set(CssdPackInstance::getStatus, "stored")
+                        .set(CssdPackInstance::getStoredAt, now)
+                        .set(CssdPackInstance::getStoreStaffId, user.getStaffId())
+                        .set(CssdPackInstance::getStoreStaffNo, user.getStaffNo())
+                        .set(CssdPackInstance::getStoreStaffName, user.getStaffName());
             }
-            instanceMapper.updateById(inst);
+            int instUpdated = instanceMapper.update(null, instUw);
+            if (instUpdated != 1) {
+                throw new BizException("包状态已变化，不能入库: " + inst.getBarcode());
+            }
         }
         load.setStoreStatus("stored");
         load.setStoredAt(now);
@@ -474,10 +581,6 @@ public class SterMonitorService {
         load.setWarehouseId(warehouse.getId());
         load.setWarehouseCode(warehouse.getWarehouseCode());
         load.setWarehouseName(warehouse.getWarehouseName());
-        if (load.getCountStatus() == null || load.getCountStatus().isBlank()) {
-            load.setCountStatus("pending");
-        }
-        loadMapper.updateById(load);
         return load;
     }
 
@@ -495,12 +598,24 @@ public class SterMonitorService {
         if ("counted".equals(load.getCountStatus()) || load.getCountedAt() != null) {
             throw new BizException("该锅次已盘点");
         }
+        OffsetDateTime now = support.now();
+        int updated = loadMapper.update(null, new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .isNull(CssdSterLoad::getCountedAt)
+                .and(w -> w.isNull(CssdSterLoad::getCountStatus).or().ne(CssdSterLoad::getCountStatus, "counted"))
+                .set(CssdSterLoad::getCountStatus, "counted")
+                .set(CssdSterLoad::getCountedAt, now)
+                .set(CssdSterLoad::getCountStaffId, user.getStaffId())
+                .set(CssdSterLoad::getCountStaffNo, user.getStaffNo())
+                .set(CssdSterLoad::getCountStaffName, user.getStaffName()));
+        if (updated != 1) {
+            throw new BizException("该锅次已盘点");
+        }
         load.setCountStatus("counted");
-        load.setCountedAt(support.now());
+        load.setCountedAt(now);
         load.setCountStaffId(user.getStaffId());
         load.setCountStaffNo(user.getStaffNo());
         load.setCountStaffName(user.getStaffName());
-        loadMapper.updateById(load);
         return load;
     }
 
@@ -523,35 +638,60 @@ public class SterMonitorService {
         if (configs.waitBio() && !"pass".equals(load.getBioResult())) {
             throw new BizException("生物监测未合格，不得放行");
         }
+        if ("released".equals(load.getReleaseStatus()) || load.getReleasedAt() != null) {
+            throw new BizException("该锅次已放行");
+        }
+        support.requireOrg(load.getOrgId());
+        OffsetDateTime now = support.now();
+        int claimed = loadMapper.update(null, new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .eq(CssdSterLoad::getLoadStatus, "finished")
+                .isNull(CssdSterLoad::getReleasedAt)
+                .and(w -> w.isNull(CssdSterLoad::getReleaseStatus).or().ne(CssdSterLoad::getReleaseStatus, "released"))
+                .set(CssdSterLoad::getReleaseStatus, "released")
+                .set(CssdSterLoad::getReleasedAt, now));
+        if (claimed != 1) {
+            throw new BizException("该锅次已放行");
+        }
         load.setReleaseStatus("released");
-        load.setReleasedAt(support.now());
-        loadMapper.updateById(load);
+        load.setReleasedAt(now);
         for (CssdSterLoadItem it : items(loadId)) {
             CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
-            if ("ster_failed".equals(inst.getStatus())) {
+            if (inst == null) {
+                throw new BizException("包不存在");
+            }
+            if ("ster_failed".equals(inst.getStatus()) || isTest(inst.getPackCategory())) {
                 continue;
             }
-            if (isTest(inst.getPackCategory())) {
-                continue;
+            int instUpdated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, inst.getStatus())
+                    .set(CssdPackInstance::getStatus, "released")
+                    .set(CssdPackInstance::getReleasedAt, now)
+                    .set(CssdPackInstance::getReleaseStaffId, user.getStaffId())
+                    .set(CssdPackInstance::getReleaseStaffNo, user.getStaffNo())
+                    .set(CssdPackInstance::getReleaseStaffName, user.getStaffName()));
+            if (instUpdated != 1) {
+                throw new BizException("包状态已变化，不能放行: " + inst.getBarcode());
             }
-            inst.setStatus("released");
-            inst.setReleasedAt(support.now());
-            inst.setReleaseStaffId(user.getStaffId());
-            inst.setReleaseStaffNo(user.getStaffNo());
-            inst.setReleaseStaffName(user.getStaffName());
-            instanceMapper.updateById(inst);
         }
         return load;
     }
 
     @Transactional
     public CssdPackInstance store(String barcode) {
+        return store(barcode, null);
+    }
+
+    @Transactional
+    public CssdPackInstance store(String barcode, String warehouseId) {
         LoginUser user = support.user();
         CssdPackInstance inst = instanceMapper.selectOne(new LambdaQueryWrapper<CssdPackInstance>()
                 .eq(CssdPackInstance::getBarcode, barcode));
         if (inst == null) {
             throw new BizException("包不存在");
         }
+        support.requireOrg(inst.getOrgId());
         if ("ster_done".equals(inst.getStatus())) {
             CssdSterLoad load = inst.getSterLoadId() == null ? null : loadMapper.selectById(inst.getSterLoadId());
             boolean reviewed = load != null && ("reviewed".equals(load.getReviewStatus()) || load.getReviewedAt() != null);
@@ -575,13 +715,53 @@ public class SterMonitorService {
         if (!Integer.valueOf(1).equals(inst.getNeedStore())) {
             throw new BizException("该包不需入库");
         }
+        CssdWarehouse warehouse = resolveStoreWarehouse(inst, warehouseId);
+        OffsetDateTime now = support.now();
+        String fromStatus = inst.getStatus();
+        int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                .eq(CssdPackInstance::getId, inst.getId())
+                .eq(CssdPackInstance::getStatus, fromStatus)
+                .set(CssdPackInstance::getStatus, "stored")
+                .set(CssdPackInstance::getStoredAt, now)
+                .set(CssdPackInstance::getStoreStaffId, user.getStaffId())
+                .set(CssdPackInstance::getStoreStaffNo, user.getStaffNo())
+                .set(CssdPackInstance::getStoreStaffName, user.getStaffName())
+                .set(CssdPackInstance::getWarehouseId, warehouse.getId())
+                .set(CssdPackInstance::getWarehouseCode, warehouse.getWarehouseCode())
+                .set(CssdPackInstance::getWarehouseName, warehouse.getWarehouseName()));
+        if (updated != 1) {
+            throw new BizException("包状态已变化，不能入库: " + inst.getBarcode());
+        }
         inst.setStatus("stored");
-        inst.setStoredAt(support.now());
+        inst.setStoredAt(now);
         inst.setStoreStaffId(user.getStaffId());
         inst.setStoreStaffNo(user.getStaffNo());
         inst.setStoreStaffName(user.getStaffName());
-        instanceMapper.updateById(inst);
+        inst.setWarehouseId(warehouse.getId());
+        inst.setWarehouseCode(warehouse.getWarehouseCode());
+        inst.setWarehouseName(warehouse.getWarehouseName());
         return inst;
+    }
+
+    private CssdWarehouse resolveStoreWarehouse(CssdPackInstance inst, String warehouseId) {
+        String id = warehouseId;
+        if (id == null || id.isBlank()) {
+            id = inst.getWarehouseId();
+        }
+        CssdWarehouse warehouse = null;
+        if (id != null && !id.isBlank()) {
+            warehouse = warehouseMapper.selectById(id);
+        }
+        if (warehouse == null && inst.getOrgId() != null && !inst.getOrgId().isBlank()) {
+            warehouse = warehouseMapper.selectOne(new LambdaQueryWrapper<CssdWarehouse>()
+                    .eq(CssdWarehouse::getOrgId, inst.getOrgId())
+                    .last("LIMIT 1"));
+        }
+        if (warehouse == null) {
+            throw new BizException("请选择入库仓库");
+        }
+        support.requireOrg(warehouse.getOrgId());
+        return warehouse;
     }
 
     @Transactional
@@ -598,12 +778,24 @@ public class SterMonitorService {
             throw new BizException("仅在库包可隔离");
         }
         if (isolate) {
+            OffsetDateTime now = support.now();
+            int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .in(CssdPackInstance::getStatus, "stored", "released")
+                    .and(w -> w.isNull(CssdPackInstance::getIsolateFlag).or().ne(CssdPackInstance::getIsolateFlag, 1))
+                    .set(CssdPackInstance::getIsolateFlag, 1)
+                    .set(CssdPackInstance::getIsolateAt, now)
+                    .set(CssdPackInstance::getIsolateStaffId, user.getStaffId())
+                    .set(CssdPackInstance::getIsolateStaffNo, user.getStaffNo())
+                    .set(CssdPackInstance::getIsolateStaffName, user.getStaffName()));
+            if (updated != 1) {
+                throw new BizException("该包已隔离或状态已变化");
+            }
             inst.setIsolateFlag(1);
-            inst.setIsolateAt(support.now());
+            inst.setIsolateAt(now);
             inst.setIsolateStaffId(user.getStaffId());
             inst.setIsolateStaffNo(user.getStaffNo());
             inst.setIsolateStaffName(user.getStaffName());
-            instanceMapper.updateById(inst);
         } else {
             instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
                     .eq(CssdPackInstance::getId, inst.getId())
@@ -706,13 +898,21 @@ public class SterMonitorService {
     }
 
     private void failWholeLoad(CssdSterLoad load, boolean bio) {
+        loadMapper.update(null, new LambdaUpdateWrapper<CssdSterLoad>()
+                .eq(CssdSterLoad::getId, load.getId())
+                .set(CssdSterLoad::getReleaseStatus, "rejected"));
         load.setReleaseStatus("rejected");
-        loadMapper.updateById(load);
         for (CssdSterLoadItem it : items(load.getId())) {
             CssdPackInstance inst = instanceMapper.selectById(it.getInstanceId());
-            if (!isTest(inst.getPackCategory())) {
-                inst.setStatus("ster_failed");
-                instanceMapper.updateById(inst);
+            if (inst == null || isTest(inst.getPackCategory()) || "ster_failed".equals(inst.getStatus())) {
+                continue;
+            }
+            int updated = instanceMapper.update(null, new LambdaUpdateWrapper<CssdPackInstance>()
+                    .eq(CssdPackInstance::getId, inst.getId())
+                    .eq(CssdPackInstance::getStatus, inst.getStatus())
+                    .set(CssdPackInstance::getStatus, "ster_failed"));
+            if (updated != 1) {
+                throw new BizException("包状态已变化，不能整锅失败: " + inst.getBarcode());
             }
         }
     }

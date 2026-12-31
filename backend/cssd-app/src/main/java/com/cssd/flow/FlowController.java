@@ -521,7 +521,7 @@ public class FlowController {
 
     @PostMapping("/store")
     public ApiResult<?> store(@RequestBody Map<String, String> body) {
-        return ApiResult.ok(sterMonitorService.store(body.get("barcode")));
+        return ApiResult.ok(sterMonitorService.store(body.get("barcode"), body.get("warehouseId")));
     }
 
     @PostMapping("/apply")

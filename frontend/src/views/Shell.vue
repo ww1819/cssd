@@ -3,9 +3,9 @@
     <el-aside :width="asideWidth" class="aside" :class="{ collapsed: asideCollapsed }">
       <div class="logo">
         <span class="logo-mark" aria-hidden="true">
-          <img class="logo-img" src="/aisipute-icon.ico" alt="CSSD" width="28" height="28" />
+          <img class="logo-img" src="/cssd-icon.ico" alt="CSSD" width="28" height="28" />
         </span>
-        <span v-show="!asideCollapsed" class="logo-text">消毒供应追溯系统</span>
+        <span v-show="!asideCollapsed" class="logo-text">消毒供应追溯系统软件</span>
       </div>
       <nav class="nav">
         <div
@@ -307,6 +307,7 @@ onMounted(() => {
   initOrgContext()
 })
 
+<<<<<<< HEAD
 const SYS_NAME = '医用消毒供应中心（CSSD）质量追溯管理系统'
 const SYS_VERSION = 'V 2.16'
 const FE_STACK = 'Vue 3 / Element Plus / Vite'
@@ -316,6 +317,15 @@ const about = ref({
   version: SYS_VERSION,
   frontendStack: FE_STACK,
   backendStack: BE_STACK,
+=======
+const FE_VERSION = 'V1.0'
+const about = ref({
+  name: '消毒供应追溯系统软件',
+  version: FE_VERSION,
+  frontend: FE_VERSION,
+  backend: '—',
+  build: '一期',
+>>>>>>> affa53542c9f0a3ddad9e3420ca0a89106c482e1
   status: '—'
 })
 let aboutLoaded = false
@@ -326,10 +336,18 @@ async function loadAbout() {
     const body = await raw.json()
     const d = body?.data || {}
     about.value = {
+<<<<<<< HEAD
       name: SYS_NAME,
       version: SYS_VERSION,
       frontendStack: FE_STACK,
       backendStack: BE_STACK,
+=======
+      name: d.name || '消毒供应追溯系统软件',
+      version: d.version || FE_VERSION,
+      frontend: FE_VERSION,
+      backend: d.backend || d.version || '—',
+      build: d.build || '一期',
+>>>>>>> affa53542c9f0a3ddad9e3420ca0a89106c482e1
       status: d.status || 'UP'
     }
     aboutLoaded = true
@@ -1070,7 +1088,7 @@ function logout() {
 .logo-text {
   font-family: "Segoe UI Semibold", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-weight: 650;
-  font-size: 17px;
+  font-size: 15px;
   letter-spacing: 0.02em;
   line-height: 28px;
   color: var(--brand-dark);
