@@ -1,5 +1,5 @@
 <template>
-  <div class="page md-page" :class="{ 'md-page--compact': active === 'org' || active === 'campuses' || active === 'warehouses' || active === 'templates' || active === 'devices' }">
+  <div class="page md-page" :class="{ 'md-page--compact': active === 'org' || active === 'campuses' || active === 'warehouses' || active === 'templates' || active === 'devices' || active === 'staffs' || active === 'depts' || active === 'perms' || active === 'vendors' || active === 'manufacturers' || active === 'instruments' || active === 'units' || active === 'sys-config' }">
     <!-- 组织机构（布局对齐常规回收） -->
     <template v-if="active === 'org'">
       <div ref="orgPanelRef" class="org-panel tpl-panel">
@@ -134,45 +134,54 @@
       </div>
     </template>
 
-    <!-- 人员档案 -->
+    <!-- 人员档案（布局对齐常规回收） -->
     <template v-else-if="active === 'staffs'">
-      <div ref="staffPanelRef" class="org-panel dept-page">
-        <div class="dept-body">
-          <aside class="dept-side">
-            <el-tree
-              ref="staffRoleTreeRef"
-              class="dept-tree"
-              :data="staffRoleTreeData"
-              node-key="id"
-              highlight-current
-              default-expand-all
-              :expand-on-click-node="false"
-              :current-node-key="staffRoleFilter || 'root'"
-              @node-click="onStaffRoleTreeClick"
-            >
-              <template #default="{ data }">
-                <span class="sys-tree-node">
-                  <el-icon class="sys-tree-ico"><Folder v-if="data.id === 'root'" /><Document v-else /></el-icon>
-                  <span>{{ data.label }}</span>
-                </span>
-              </template>
-            </el-tree>
-          </aside>
-          <div class="dept-main">
-            <div class="toolbar">
-              <el-input
-                v-model="staffKeyword"
-                clearable
-                placeholder="搜索用户姓名"
-                class="toolbar-search"
-                @keyup.enter="searchStaff"
-                @clear="searchStaff"
-              />
-              <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchStaff">搜索</el-button>
-              <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadStaff">刷新</el-button>
-              <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openStaffCreate">新增</el-button>
-              <el-button type="primary" plain class="toolbar-btn" :icon="Upload" @click="openStaffImport">导入</el-button>
-            </div>
+      <div ref="staffPanelRef" class="org-panel tpl-panel staff-page">
+        <aside class="staff-side">
+          <el-tree
+            ref="staffRoleTreeRef"
+            class="dept-tree"
+            :data="staffRoleTreeData"
+            node-key="id"
+            highlight-current
+            default-expand-all
+            :expand-on-click-node="false"
+            :current-node-key="staffRoleFilter || 'root'"
+            @node-click="onStaffRoleTreeClick"
+          >
+            <template #default="{ data }">
+              <span class="sys-tree-node">
+                <el-icon class="sys-tree-ico"><Folder v-if="data.id === 'root'" /><Document v-else /></el-icon>
+                <span>{{ data.label }}</span>
+              </span>
+            </template>
+          </el-tree>
+        </aside>
+        <div class="staff-main">
+          <div class="md-search-box">
+            <el-form :inline="true" class="md-search-form" @submit.prevent="searchStaff">
+              <el-form-item label="关键字">
+                <el-input
+                  v-model="staffKeyword"
+                  clearable
+                  placeholder="搜索用户姓名"
+                  class="md-search-input"
+                  @keyup.enter="searchStaff"
+                  @clear="searchStaff"
+                />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchStaff">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetStaffQuery">重置</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <div class="md-action-box">
+            <el-button type="primary" :icon="Plus" @click="openStaffCreate">新增</el-button>
+            <el-button type="primary" plain :icon="Upload" @click="openStaffImport">导入</el-button>
+            <el-button :icon="Refresh" @click="loadStaff">刷新</el-button>
+          </div>
+          <div class="md-detail-box">
             <div class="md-table-wrap">
               <el-table
                 ref="staffTableRef"
@@ -180,27 +189,27 @@
                 :data="staffRows"
                 border
                 height="100%"
-                class="md-table"
+                class="md-table detail-table"
                 :row-class-name="staffRowClassName"
                 @selection-change="onStaffSelectionChange"
                 @row-dblclick="onStaffRowDblclick"
               >
-                <el-table-column type="selection" width="48" />
-                <el-table-column type="index" label="序号" width="64" :index="staffIndex" />
-                <el-table-column prop="staffNo" label="工号" min-width="120" sortable show-overflow-tooltip />
-                <el-table-column prop="staffName" label="姓名" min-width="140" sortable show-overflow-tooltip />
-                <el-table-column prop="staffRole" label="岗位" min-width="140" sortable show-overflow-tooltip>
+                <el-table-column type="selection" width="48" align="center" header-align="center" />
+                <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="staffIndex" />
+                <el-table-column prop="staffNo" label="工号" min-width="120" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="staffName" label="姓名" min-width="140" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="staffRole" label="岗位" min-width="140" sortable header-align="center" show-overflow-tooltip>
                   <template #default="{ row }">{{ roleLabel(row.staffRole) }}</template>
                 </el-table-column>
-                <el-table-column prop="deptId" label="科室" min-width="140" sortable show-overflow-tooltip>
+                <el-table-column prop="deptId" label="科室" min-width="140" sortable header-align="center" show-overflow-tooltip>
                   <template #default="{ row }">{{ staffDeptLabel(row.deptId) }}</template>
                 </el-table-column>
-                <el-table-column prop="contactName" label="联系人" min-width="100" sortable show-overflow-tooltip />
-                <el-table-column prop="contactPhone" label="联系电话" min-width="120" sortable show-overflow-tooltip />
-                <el-table-column prop="isActive" label="启用" width="80" align="center">
+                <el-table-column prop="contactName" label="联系人" min-width="100" header-align="center" show-overflow-tooltip />
+                <el-table-column prop="contactPhone" label="联系电话" min-width="120" header-align="center" show-overflow-tooltip />
+                <el-table-column prop="isActive" label="启用" width="80" align="center" header-align="center">
                   <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
                 </el-table-column>
-                <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
+                <el-table-column prop="remark" label="备注" min-width="160" header-align="center" show-overflow-tooltip />
                 <el-table-column label="操作" width="200" fixed="right" align="center" header-align="center">
                   <template #default="{ row }">
                     <div class="org-ops">
@@ -212,13 +221,14 @@
                 </el-table-column>
               </el-table>
             </div>
-            <div class="md-pager">
+            <div class="md-pager detail-pager">
               <el-pagination
                 v-model:current-page="staffPage"
                 v-model:page-size="staffPageSize"
                 :total="staffTotal"
                 :page-sizes="[10, 20, 50]"
-                layout="prev, pager, next, jumper, total, sizes"
+                layout="total, sizes, prev, pager, next"
+                background
                 @current-change="loadStaff"
                 @size-change="onStaffPageSizeChange"
               />
@@ -475,60 +485,72 @@
       </div>
     </template>
 
-    <!-- 权限管理（布局对齐人员档案） -->
+    <!-- 岗位维护（布局对齐常规回收） -->
     <template v-else-if="active === 'perms'">
-      <div ref="permPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="permKeyword"
-            clearable
-            placeholder="搜索岗位编码 / 名称"
-            class="toolbar-search"
-            @keyup.enter="searchPerms"
-            @clear="searchPerms"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchPerms">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadPerms">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openPermCreate">新增</el-button>
+      <div ref="permPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchPerms">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="permKeyword"
+                clearable
+                placeholder="搜索岗位编码 / 名称"
+                class="md-search-input"
+                @keyup.enter="searchPerms"
+                @clear="searchPerms"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchPerms">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetPermQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="permTableRef"
-            v-loading="permLoading"
-            :data="permRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="permRowClassName"
-            @selection-change="onPermSelectionChange"
-            @row-dblclick="onPermRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="permIndex" />
-            <el-table-column prop="role" label="岗位编码" min-width="120" sortable />
-            <el-table-column prop="roleName" label="岗位名称" min-width="140" sortable />
-            <el-table-column prop="menus" label="可见菜单" min-width="360" show-overflow-tooltip />
-            <el-table-column label="操作" width="200" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openPermEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deletePermRow(row)">删除</el-button>
-                  <el-button class="org-ops-btn" type="warning" plain size="small" @click="openPermAuth(row)">授权</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openPermCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadPerms">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="permPage"
-            v-model:page-size="permPageSize"
-            :total="permTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadPerms"
-            @size-change="onPermPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="permTableRef"
+              v-loading="permLoading"
+              :data="permRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="permRowClassName"
+              @selection-change="onPermSelectionChange"
+              @row-dblclick="onPermRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="permIndex" />
+              <el-table-column prop="role" label="岗位编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="roleName" label="岗位名称" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="menus" label="可见菜单" min-width="360" header-align="center" show-overflow-tooltip />
+              <el-table-column label="操作" width="200" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openPermEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deletePermRow(row)">删除</el-button>
+                    <el-button class="org-ops-btn" type="warning" plain size="small" @click="openPermAuth(row)">授权</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="permPage"
+              v-model:page-size="permPageSize"
+              :total="permTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadPerms"
+              @size-change="onPermPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="permDrawerVisible"
@@ -573,84 +595,94 @@
     </template>
 
     <!-- 系统配置：左树 + 顶栏筛选 + 右表明细 -->
+    <!-- 系统配置（布局对齐人员档案） -->
     <template v-else-if="active === 'sys-config'">
-      <div class="sys-config-page">
-        <div class="sys-config-toolbar">
-          <div class="sys-config-filters">
-            <span class="sys-config-label">组织机构：</span>
-            <el-select
-              v-model="sysCampusId"
-              clearable
-              filterable
-              placeholder="请选择"
-              class="sys-config-campus"
-              @change="loadSysConfigRows"
-            >
-              <el-option
-                v-for="c in sysCampusOptions"
-                :key="c.id"
-                :label="`${c.campusCode} ${c.campusName}`"
-                :value="c.id"
-              />
-            </el-select>
-            <span class="sys-config-label">名称：</span>
-            <el-input
-              v-model="sysNameKw"
-              clearable
-              placeholder="按名称搜索"
-              class="sys-config-name"
-              @keyup.enter="loadSysConfigRows"
-              @clear="loadSysConfigRows"
-            />
+      <div ref="sysConfigPanelRef" class="org-panel tpl-panel staff-page">
+        <aside class="staff-side">
+          <el-tree
+            ref="sysTreeRef"
+            class="dept-tree"
+            :data="sysConfigTree"
+            node-key="id"
+            highlight-current
+            default-expand-all
+            :expand-on-click-node="false"
+            :current-node-key="sysCategoryId"
+            @node-click="onSysCategoryClick"
+          >
+            <template #default="{ data }">
+              <span class="sys-tree-node">
+                <el-icon class="sys-tree-ico"><Folder v-if="data.children && data.children.length" /><Document v-else /></el-icon>
+                <span>{{ data.label }}</span>
+              </span>
+            </template>
+          </el-tree>
+        </aside>
+        <div class="staff-main">
+          <div class="md-search-box">
+            <el-form :inline="true" class="md-search-form" @submit.prevent="loadSysConfigRows">
+              <el-form-item label="组织机构">
+                <el-select
+                  v-model="sysCampusId"
+                  clearable
+                  filterable
+                  placeholder="请选择"
+                  class="sys-config-campus"
+                  @change="loadSysConfigRows"
+                >
+                  <el-option
+                    v-for="c in sysCampusOptions"
+                    :key="c.id"
+                    :label="`${c.campusCode} ${c.campusName}`"
+                    :value="c.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="名称">
+                <el-input
+                  v-model="sysNameKw"
+                  clearable
+                  placeholder="按名称搜索"
+                  class="md-search-input"
+                  @keyup.enter="loadSysConfigRows"
+                  @clear="loadSysConfigRows"
+                />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="loadSysConfigRows">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetSysConfigQuery">重置</el-button>
+              </el-form-item>
+            </el-form>
           </div>
-          <div class="sys-config-actions">
-            <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="loadSysConfigRows">搜索</el-button>
-            <el-button v-if="isDictLikeSysCategory" type="primary" class="toolbar-btn" :icon="Plus" @click="openSysConfigCreate">新增</el-button>
-            <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="initSysConfigCategory">初始化</el-button>
-            <el-button class="toolbar-btn toolbar-btn--search" :icon="Setting" @click="onSysConfigSettings">设置</el-button>
+          <div class="md-action-box">
+            <el-button v-if="isDictLikeSysCategory" type="primary" :icon="Plus" @click="openSysConfigCreate">新增</el-button>
+            <el-button :icon="Refresh" @click="initSysConfigCategory">初始化</el-button>
+            <el-button :icon="Setting" @click="onSysConfigSettings">设置</el-button>
+            <el-button :icon="Refresh" @click="loadSysConfigRows">刷新</el-button>
           </div>
-        </div>
-        <div class="sys-config-body">
-          <aside class="sys-config-tree">
-            <el-tree
-              ref="sysTreeRef"
-              :data="sysConfigTree"
-              node-key="id"
-              highlight-current
-              default-expand-all
-              :expand-on-click-node="false"
-              :current-node-key="sysCategoryId"
-              @node-click="onSysCategoryClick"
-            >
-              <template #default="{ node, data }">
-                <span class="sys-tree-node">
-                  <el-icon class="sys-tree-ico"><Document /></el-icon>
-                  <span>{{ data.label }}</span>
-                </span>
-              </template>
-            </el-tree>
-          </aside>
-          <div class="sys-config-main">
-            <el-table
-              v-loading="sysConfigLoading"
-              :data="sysConfigRows"
-              border
-              height="100%"
-              class="md-table sys-config-table"
-            >
-              <el-table-column label="操作" width="140" align="center" header-align="center" fixed="left">
-                <template #default="{ row }">
-                  <div class="org-ops">
-                    <el-button class="org-ops-btn" type="success" plain size="small" :disabled="!isDictLikeSysCategory && row.locked" @click="openSysConfigEdit(row)">修改</el-button>
-                    <el-button v-if="isDictLikeSysCategory" class="org-ops-btn" type="danger" plain size="small" @click="deleteSysConfigRow(row)">删除</el-button>
-                  </div>
-                </template>
-              </el-table-column>
-              <el-table-column prop="code" :label="sysConfigCodeLabel" min-width="120" sortable />
-              <el-table-column prop="name" :label="sysConfigNameLabel" min-width="160" sortable />
-              <el-table-column v-if="!isDictLikeSysCategory" prop="value1" label="参数值" min-width="140" sortable show-overflow-tooltip />
-              <el-table-column v-if="!isDictLikeSysCategory" prop="value2" label="备注" min-width="140" sortable show-overflow-tooltip />
-            </el-table>
+          <div class="md-detail-box">
+            <div class="md-table-wrap">
+              <el-table
+                v-loading="sysConfigLoading"
+                :data="sysConfigRows"
+                border
+                height="100%"
+                class="md-table detail-table sys-config-table"
+              >
+                <el-table-column label="操作" width="140" align="center" header-align="center" fixed="left">
+                  <template #default="{ row }">
+                    <div class="org-ops">
+                      <el-button class="org-ops-btn" type="success" plain size="small" :disabled="!isDictLikeSysCategory && row.locked" @click="openSysConfigEdit(row)">修改</el-button>
+                      <el-button v-if="isDictLikeSysCategory" class="org-ops-btn" type="danger" plain size="small" @click="deleteSysConfigRow(row)">删除</el-button>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="code" :label="sysConfigCodeLabel" min-width="120" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="name" :label="sysConfigNameLabel" min-width="160" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column v-if="!isDictLikeSysCategory" prop="value1" label="参数值" min-width="140" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column v-if="!isDictLikeSysCategory" prop="value2" label="备注" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              </el-table>
+            </div>
           </div>
         </div>
 
@@ -660,7 +692,7 @@
           size="480px"
           :modal="true"
           :show-close="false"
-          :append-to-body="false"
+          :append-to="sysConfigPanelRef || 'body'"
           :lock-scroll="false"
           :close-on-click-modal="false"
           modal-class="org-drawer-modal"
@@ -715,7 +747,7 @@
           size="720px"
           :modal="true"
           :show-close="false"
-          :append-to-body="false"
+          :append-to="sysConfigPanelRef || 'body'"
           :lock-scroll="false"
           :close-on-click-modal="false"
           modal-class="org-drawer-modal"
@@ -991,44 +1023,53 @@
       </div>
     </template>
 
-    <!-- 科室维护：左树 + 右表明细（机构单位在 Shell 顶栏全局显示） -->
+    <!-- 科室维护（布局对齐人员档案） -->
     <template v-else-if="active === 'depts'">
-      <div ref="deptPanelRef" class="org-panel dept-page">
-        <div class="dept-body">
-          <aside class="dept-side">
-            <el-tree
-              ref="deptTreeRef"
-              class="dept-tree"
-              :data="deptTreeData"
-              node-key="id"
-              highlight-current
-              default-expand-all
-              :expand-on-click-node="false"
-              :current-node-key="deptTreeFilterId || 'root'"
-              @node-click="onDeptTreeClick"
-            >
-              <template #default="{ data }">
-                <span class="sys-tree-node">
-                  <el-icon class="sys-tree-ico"><Folder v-if="data.id === 'root'" /><Document v-else /></el-icon>
-                  <span>{{ data.label }}</span>
-                </span>
-              </template>
-            </el-tree>
-          </aside>
-          <div class="dept-main">
-            <div class="toolbar">
-              <el-input
-                v-model="deptKeyword"
-                clearable
-                placeholder="搜索科室编码 / 名称"
-                class="toolbar-search"
-                @keyup.enter="searchDeptPage"
-                @clear="searchDeptPage"
-              />
-              <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchDeptPage">搜索</el-button>
-              <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="refreshDeptPage">刷新</el-button>
-              <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openDeptCreate">新增</el-button>
-            </div>
+      <div ref="deptPanelRef" class="org-panel tpl-panel staff-page">
+        <aside class="staff-side">
+          <el-tree
+            ref="deptTreeRef"
+            class="dept-tree"
+            :data="deptTreeData"
+            node-key="id"
+            highlight-current
+            default-expand-all
+            :expand-on-click-node="false"
+            :current-node-key="deptTreeFilterId || 'root'"
+            @node-click="onDeptTreeClick"
+          >
+            <template #default="{ data }">
+              <span class="sys-tree-node">
+                <el-icon class="sys-tree-ico"><Folder v-if="data.id === 'root'" /><Document v-else /></el-icon>
+                <span>{{ data.label }}</span>
+              </span>
+            </template>
+          </el-tree>
+        </aside>
+        <div class="staff-main">
+          <div class="md-search-box">
+            <el-form :inline="true" class="md-search-form" @submit.prevent="searchDeptPage">
+              <el-form-item label="关键字">
+                <el-input
+                  v-model="deptKeyword"
+                  clearable
+                  placeholder="搜索科室编码 / 名称"
+                  class="md-search-input"
+                  @keyup.enter="searchDeptPage"
+                  @clear="searchDeptPage"
+                />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :icon="Search" @click="searchDeptPage">搜索</el-button>
+                <el-button :icon="Refresh" @click="resetDeptQuery">重置</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <div class="md-action-box">
+            <el-button type="primary" :icon="Plus" @click="openDeptCreate">新增</el-button>
+            <el-button :icon="Refresh" @click="refreshDeptPage">刷新</el-button>
+          </div>
+          <div class="md-detail-box">
             <div class="md-table-wrap">
               <el-table
                 ref="deptTableRef"
@@ -1036,22 +1077,22 @@
                 :data="deptRows"
                 border
                 height="100%"
-                class="md-table"
+                class="md-table detail-table"
                 :row-class-name="deptRowClassName"
                 @selection-change="onDeptSelectionChange"
                 @row-dblclick="onDeptRowDblclick"
               >
-                <el-table-column type="selection" width="48" />
-                <el-table-column type="index" label="序号" width="64" :index="deptIndex" />
-                <el-table-column prop="deptCode" label="科室编码" min-width="110" sortable />
-                <el-table-column prop="deptName" label="科室名称" min-width="140" sortable />
-                <el-table-column prop="parentName" label="上级科室" min-width="140" sortable show-overflow-tooltip />
-                <el-table-column prop="campusName" label="所属院区" min-width="140" sortable />
-                <el-table-column prop="location" label="位置" min-width="120" sortable show-overflow-tooltip />
-                <el-table-column prop="contactName" label="责任人" min-width="100" sortable />
-                <el-table-column prop="contactPhone" label="责任人电话" min-width="120" sortable />
-                <el-table-column prop="deptPhone" label="科室电话" min-width="120" sortable />
-                <el-table-column prop="isActive" label="是否启用" width="100" align="center">
+                <el-table-column type="selection" width="48" align="center" header-align="center" />
+                <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="deptIndex" />
+                <el-table-column prop="deptCode" label="科室编码" min-width="110" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="deptName" label="科室名称" min-width="140" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="parentName" label="上级科室" min-width="140" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="campusName" label="所属院区" min-width="140" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="location" label="位置" min-width="120" sortable header-align="center" show-overflow-tooltip />
+                <el-table-column prop="contactName" label="责任人" min-width="100" sortable header-align="center" />
+                <el-table-column prop="contactPhone" label="责任人电话" min-width="120" sortable header-align="center" />
+                <el-table-column prop="deptPhone" label="科室电话" min-width="120" sortable header-align="center" />
+                <el-table-column prop="isActive" label="是否启用" width="100" align="center" header-align="center">
                   <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
                 </el-table-column>
                 <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
@@ -1064,13 +1105,14 @@
                 </el-table-column>
               </el-table>
             </div>
-            <div class="md-pager">
+            <div class="md-pager detail-pager">
               <el-pagination
                 v-model:current-page="deptPage"
                 v-model:page-size="deptPageSize"
                 :total="deptTotal"
                 :page-sizes="[10, 20, 50]"
-                layout="prev, pager, next, jumper, total, sizes"
+                layout="total, sizes, prev, pager, next"
+                background
                 @current-change="loadDeptPage"
                 @size-change="onDeptPageSizeChange"
               />
@@ -1152,68 +1194,80 @@
       </div>
     </template>
 
-    <!-- 供应商维护 -->
+    <!-- 供应商维护（布局对齐常规回收） -->
     <template v-else-if="active === 'vendors'">
-      <div ref="vendorPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="vendorKeyword"
-            clearable
-            placeholder="搜索供应商编码 / 名称 / 简码"
-            class="toolbar-search"
-            @keyup.enter="searchVendorPage"
-            @clear="searchVendorPage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchVendorPage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadVendorPage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openVendorCreate">新增</el-button>
+      <div ref="vendorPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchVendorPage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="vendorKeyword"
+                clearable
+                placeholder="搜索供应商编码 / 名称 / 简码"
+                class="md-search-input"
+                @keyup.enter="searchVendorPage"
+                @clear="searchVendorPage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchVendorPage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetVendorQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="vendorTableRef"
-            v-loading="vendorLoading"
-            :data="vendorRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="vendorRowClassName"
-            @selection-change="onVendorSelectionChange"
-            @row-dblclick="onVendorRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="vendorIndex" />
-            <el-table-column prop="vendorCode" label="供应商编码" min-width="120" sortable show-overflow-tooltip />
-            <el-table-column prop="vendorName" label="供应商名称" min-width="140" sortable show-overflow-tooltip />
-            <el-table-column prop="shortCode" label="简码" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="socialCreditCode" label="统一社会信用代码" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="legalPerson" label="法人" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="salesman" label="业务员" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="contactPhone" label="联系电话" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="companyAddress" label="公司地址" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="email" label="邮箱" min-width="140" show-overflow-tooltip />
-            <el-table-column label="供应商类型" min-width="200" show-overflow-tooltip>
-              <template #default="{ row }">{{ formatVendorTypes(row.vendorTypes) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openVendorEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteVendorRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openVendorCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadVendorPage">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="vendorPage"
-            v-model:page-size="vendorPageSize"
-            :total="vendorTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadVendorPage"
-            @size-change="onVendorPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="vendorTableRef"
+              v-loading="vendorLoading"
+              :data="vendorRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="vendorRowClassName"
+              @selection-change="onVendorSelectionChange"
+              @row-dblclick="onVendorRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="vendorIndex" />
+              <el-table-column prop="vendorCode" label="供应商编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="vendorName" label="供应商名称" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="shortCode" label="简码" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="socialCreditCode" label="统一社会信用代码" min-width="160" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="legalPerson" label="法人" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="salesman" label="业务员" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="contactPhone" label="联系电话" min-width="120" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="companyAddress" label="公司地址" min-width="160" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="email" label="邮箱" min-width="140" header-align="center" show-overflow-tooltip />
+              <el-table-column label="供应商类型" min-width="200" header-align="center" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatVendorTypes(row.vendorTypes) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openVendorEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteVendorRow(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="vendorPage"
+              v-model:page-size="vendorPageSize"
+              :total="vendorTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadVendorPage"
+              @size-change="onVendorPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="vendorDrawerVisible"
@@ -1344,7 +1398,7 @@
             </el-form-item>
             <el-form-item>
               <el-button type="primary" :icon="Search" @click="searchTplPage">搜索</el-button>
-              <el-button :icon="Refresh" @click="loadTplPage">重置</el-button>
+              <el-button :icon="Refresh" @click="resetTplQuery">重置</el-button>
             </el-form-item>
           </el-form>
         </div>
@@ -1780,22 +1834,31 @@
       </div>
     </template>
 
-    <!-- 器械基础档案 -->
+    <!-- 器械基础档案（布局对齐常规回收） -->
     <template v-else-if="active === 'instruments'">
-      <div ref="instrumentPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="instrumentKeyword"
-            clearable
-            placeholder="搜索产品编码 / 名称 / 简码"
-            class="toolbar-search"
-            @keyup.enter="searchInstrumentPage"
-            @clear="searchInstrumentPage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchInstrumentPage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadInstrumentPage">刷新</el-button>
-          <el-button type="primary" plain class="toolbar-btn" :icon="Upload" @click="openInstrumentImport">导入</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openInstrumentCreate">新增</el-button>
+      <div ref="instrumentPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchInstrumentPage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="instrumentKeyword"
+                clearable
+                placeholder="搜索产品编码 / 名称 / 简码"
+                class="md-search-input"
+                @keyup.enter="searchInstrumentPage"
+                @clear="searchInstrumentPage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchInstrumentPage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetInstrumentQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openInstrumentCreate">新增</el-button>
+          <el-button type="primary" plain :icon="Upload" @click="openInstrumentImport">导入</el-button>
+          <el-button :icon="Refresh" @click="loadInstrumentPage">刷新</el-button>
         </div>
         <el-dialog
           v-model="instrumentImportVisible"
@@ -1860,67 +1923,70 @@
             </div>
           </template>
         </el-dialog>
-        <div class="md-table-wrap">
-          <el-table
-            ref="instrumentTableRef"
-            v-loading="instrumentLoading"
-            :data="instrumentRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="instrumentRowClassName"
-            @selection-change="onInstrumentSelectionChange"
-            @row-dblclick="onInstrumentRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column label="预览" width="72" align="center" header-align="center" fixed="left">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="previewInstrumentImages(row)">预览</el-button>
-              </template>
-            </el-table-column>
-            <el-table-column type="index" label="序号" width="64" :index="instrumentIndex" />
-            <el-table-column prop="instrumentCode" label="产品编码" min-width="120" sortable show-overflow-tooltip />
-            <el-table-column prop="instrumentName" label="产品名称" min-width="140" sortable show-overflow-tooltip />
-            <el-table-column prop="shortCode" label="简码" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="spec" label="规格" min-width="100" show-overflow-tooltip />
-            <el-table-column prop="model" label="型号" min-width="100" show-overflow-tooltip />
-            <el-table-column prop="unitName" label="单位" min-width="80" show-overflow-tooltip />
-            <el-table-column label="单价" min-width="90" align="right" header-align="center" show-overflow-tooltip>
-              <template #default="{ row }">{{ formatInstrumentCostPrice(row.costPrice) }}</template>
-            </el-table-column>
-            <el-table-column prop="registerNo" label="注册证号" min-width="140" show-overflow-tooltip />
-            <el-table-column label="注册证有效期" min-width="120" show-overflow-tooltip>
-              <template #default="{ row }">{{ formatInstrumentDate(row.registerValidUntil) }}</template>
-            </el-table-column>
-            <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="vendorName" label="供应商" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="currentStatus" label="当前状态" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="barcode" label="器械条码" min-width="120" show-overflow-tooltip />
-            <el-table-column label="启用" width="80" align="center">
-              <template #default="{ row }">{{ row.isActive === 0 ? '停用' : '启用' }}</template>
-            </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" width="200" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="primary" plain size="small" @click="openInstrumentCopy(row)">复制</el-button>
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openInstrumentEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteInstrumentRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="instrumentPage"
-            v-model:page-size="instrumentPageSize"
-            :total="instrumentTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadInstrumentPage"
-            @size-change="onInstrumentPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="instrumentTableRef"
+              v-loading="instrumentLoading"
+              :data="instrumentRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="instrumentRowClassName"
+              @selection-change="onInstrumentSelectionChange"
+              @row-dblclick="onInstrumentRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column label="预览" width="72" align="center" header-align="center" fixed="left">
+                <template #default="{ row }">
+                  <el-button link type="primary" @click="previewInstrumentImages(row)">预览</el-button>
+                </template>
+              </el-table-column>
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="instrumentIndex" />
+              <el-table-column prop="instrumentCode" label="产品编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="instrumentName" label="产品名称" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="shortCode" label="简码" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="spec" label="规格" min-width="100" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="model" label="型号" min-width="100" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="unitName" label="单位" min-width="80" header-align="center" show-overflow-tooltip />
+              <el-table-column label="单价" min-width="90" align="right" header-align="center" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatInstrumentCostPrice(row.costPrice) }}</template>
+              </el-table-column>
+              <el-table-column prop="registerNo" label="注册证号" min-width="140" header-align="center" show-overflow-tooltip />
+              <el-table-column label="注册证有效期" min-width="120" header-align="center" show-overflow-tooltip>
+                <template #default="{ row }">{{ formatInstrumentDate(row.registerValidUntil) }}</template>
+              </el-table-column>
+              <el-table-column prop="manufacturerName" label="生产厂家" min-width="120" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="vendorName" label="供应商" min-width="120" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="currentStatus" label="当前状态" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="barcode" label="器械条码" min-width="120" header-align="center" show-overflow-tooltip />
+              <el-table-column label="启用" width="80" align="center" header-align="center">
+                <template #default="{ row }">{{ row.isActive === 0 ? '停用' : '启用' }}</template>
+              </el-table-column>
+              <el-table-column prop="remark" label="备注" min-width="140" header-align="center" show-overflow-tooltip />
+              <el-table-column label="操作" width="200" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="primary" plain size="small" @click="openInstrumentCopy(row)">复制</el-button>
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openInstrumentEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteInstrumentRow(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="instrumentPage"
+              v-model:page-size="instrumentPageSize"
+              :total="instrumentTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadInstrumentPage"
+              @size-change="onInstrumentPageSizeChange"
+            />
+          </div>
         </div>
         <el-dialog
           v-model="instrumentDrawerVisible"
@@ -2149,65 +2215,77 @@
       </div>
     </template>
 
-    <!-- 生产厂家维护 -->
+    <!-- 生产厂家维护（布局对齐常规回收） -->
     <template v-else-if="active === 'manufacturers'">
-      <div ref="mfrPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="mfrKeyword"
-            clearable
-            placeholder="搜索生产厂家编码 / 名称 / 简码"
-            class="toolbar-search"
-            @keyup.enter="searchMfrPage"
-            @clear="searchMfrPage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchMfrPage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadMfrPage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openMfrCreate">新增</el-button>
+      <div ref="mfrPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchMfrPage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="mfrKeyword"
+                clearable
+                placeholder="搜索生产厂家编码 / 名称 / 简码"
+                class="md-search-input"
+                @keyup.enter="searchMfrPage"
+                @clear="searchMfrPage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchMfrPage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetMfrQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="mfrTableRef"
-            v-loading="mfrLoading"
-            :data="mfrRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="mfrRowClassName"
-            @selection-change="onMfrSelectionChange"
-            @row-dblclick="onMfrRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="mfrIndex" />
-            <el-table-column prop="mfrCode" label="生产厂家编码" min-width="120" sortable show-overflow-tooltip />
-            <el-table-column prop="mfrName" label="生产厂家名称" min-width="140" sortable show-overflow-tooltip />
-            <el-table-column prop="shortCode" label="简码" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="socialCreditCode" label="统一社会信用代码" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="legalPerson" label="法人" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="salesman" label="业务员" min-width="90" show-overflow-tooltip />
-            <el-table-column prop="contactPhone" label="联系电话" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="companyAddress" label="公司地址" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="email" label="邮箱" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openMfrEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteMfrRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openMfrCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadMfrPage">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="mfrPage"
-            v-model:page-size="mfrPageSize"
-            :total="mfrTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadMfrPage"
-            @size-change="onMfrPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="mfrTableRef"
+              v-loading="mfrLoading"
+              :data="mfrRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="mfrRowClassName"
+              @selection-change="onMfrSelectionChange"
+              @row-dblclick="onMfrRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="mfrIndex" />
+              <el-table-column prop="mfrCode" label="生产厂家编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="mfrName" label="生产厂家名称" min-width="140" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="shortCode" label="简码" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="socialCreditCode" label="统一社会信用代码" min-width="160" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="legalPerson" label="法人" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="salesman" label="业务员" min-width="90" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="contactPhone" label="联系电话" min-width="120" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="companyAddress" label="公司地址" min-width="160" header-align="center" show-overflow-tooltip />
+              <el-table-column prop="email" label="邮箱" min-width="140" header-align="center" show-overflow-tooltip />
+              <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openMfrEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteMfrRow(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="mfrPage"
+              v-model:page-size="mfrPageSize"
+              :total="mfrTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadMfrPage"
+              @size-change="onMfrPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="mfrDrawerVisible"
@@ -2767,63 +2845,75 @@
       </div>
     </template>
 
-    <!-- 单位维护 -->
+    <!-- 单位维护（布局对齐常规回收） -->
     <template v-else-if="active === 'units'">
-      <div ref="unitPanelRef" class="org-panel">
-        <div class="toolbar">
-          <el-input
-            v-model="unitKeyword"
-            clearable
-            placeholder="搜索单位编码 / 名称"
-            class="toolbar-search"
-            @keyup.enter="searchUnitPage"
-            @clear="searchUnitPage"
-          />
-          <el-button class="toolbar-btn toolbar-btn--search" :icon="Search" @click="searchUnitPage">搜索</el-button>
-          <el-button class="toolbar-btn toolbar-btn--refresh" :icon="Refresh" @click="loadUnitPage">刷新</el-button>
-          <el-button type="primary" class="toolbar-btn" :icon="Plus" @click="openUnitCreate">新增</el-button>
+      <div ref="unitPanelRef" class="org-panel tpl-panel">
+        <div class="md-search-box">
+          <el-form :inline="true" class="md-search-form" @submit.prevent="searchUnitPage">
+            <el-form-item label="关键字">
+              <el-input
+                v-model="unitKeyword"
+                clearable
+                placeholder="搜索单位编码 / 名称"
+                class="md-search-input"
+                @keyup.enter="searchUnitPage"
+                @clear="searchUnitPage"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :icon="Search" @click="searchUnitPage">搜索</el-button>
+              <el-button :icon="Refresh" @click="resetUnitQuery">重置</el-button>
+            </el-form-item>
+          </el-form>
         </div>
-        <div class="md-table-wrap">
-          <el-table
-            ref="unitTableRef"
-            v-loading="unitLoading"
-            :data="unitRows"
-            border
-            height="100%"
-            class="md-table"
-            :row-class-name="unitRowClassName"
-            @selection-change="onUnitSelectionChange"
-            @row-dblclick="onUnitRowDblclick"
-          >
-            <el-table-column type="selection" width="48" />
-            <el-table-column type="index" label="序号" width="64" :index="unitIndex" />
-            <el-table-column prop="orgLabel" label="组织机构" min-width="160" sortable />
-            <el-table-column prop="unitCode" label="单位编码" min-width="120" sortable />
-            <el-table-column prop="unitName" label="单位名称" min-width="160" sortable />
-            <el-table-column prop="isActive" label="是否启用" width="100" align="center">
-              <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
-            </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
-              <template #default="{ row }">
-                <div class="org-ops">
-                  <el-button class="org-ops-btn" type="success" plain size="small" @click="openUnitEdit(row)">修改</el-button>
-                  <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteUnitRow(row)">删除</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="md-action-box">
+          <el-button type="primary" :icon="Plus" @click="openUnitCreate">新增</el-button>
+          <el-button :icon="Refresh" @click="loadUnitPage">刷新</el-button>
         </div>
-        <div class="md-pager">
-          <el-pagination
-            v-model:current-page="unitPage"
-            v-model:page-size="unitPageSize"
-            :total="unitTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="prev, pager, next, jumper, total, sizes"
-            @current-change="loadUnitPage"
-            @size-change="onUnitPageSizeChange"
-          />
+        <div class="md-detail-box">
+          <div class="md-table-wrap">
+            <el-table
+              ref="unitTableRef"
+              v-loading="unitLoading"
+              :data="unitRows"
+              border
+              height="100%"
+              class="md-table detail-table"
+              :row-class-name="unitRowClassName"
+              @selection-change="onUnitSelectionChange"
+              @row-dblclick="onUnitRowDblclick"
+            >
+              <el-table-column type="selection" width="48" align="center" header-align="center" />
+              <el-table-column type="index" label="序号" width="64" align="center" header-align="center" :index="unitIndex" />
+              <el-table-column prop="orgLabel" label="组织机构" min-width="160" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="unitCode" label="单位编码" min-width="120" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="unitName" label="单位名称" min-width="160" sortable header-align="center" show-overflow-tooltip />
+              <el-table-column prop="isActive" label="是否启用" width="100" align="center" header-align="center">
+                <template #default="{ row }">{{ row.isActive === 1 || row.isActive === true ? '是' : '否' }}</template>
+              </el-table-column>
+              <el-table-column prop="remark" label="备注" min-width="160" header-align="center" show-overflow-tooltip />
+              <el-table-column label="操作" width="140" fixed="right" align="center" header-align="center">
+                <template #default="{ row }">
+                  <div class="org-ops">
+                    <el-button class="org-ops-btn" type="success" plain size="small" @click="openUnitEdit(row)">修改</el-button>
+                    <el-button class="org-ops-btn" type="danger" plain size="small" @click="deleteUnitRow(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="md-pager detail-pager">
+            <el-pagination
+              v-model:current-page="unitPage"
+              v-model:page-size="unitPageSize"
+              :total="unitTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadUnitPage"
+              @size-change="onUnitPageSizeChange"
+            />
+          </div>
         </div>
         <el-drawer
           v-model="unitDrawerVisible"
@@ -3531,7 +3621,7 @@ const authMenuTreeFull = [
       { id: 'md-warehouses', label: '仓库维护' },
       { id: 'md-depts', label: '科室维护' },
       { id: 'md-staffs', label: '人员档案' },
-      { id: 'md-perms', label: '权限管理' },
+      { id: 'md-perms', label: '岗位维护' },
       { id: 'md-vendors', label: '供应商维护' },
       { id: 'md-manufacturers', label: '生产厂家维护' },
       { id: 'md-instruments', label: '器械基础档案' },
@@ -4132,6 +4222,10 @@ function staffIndex(i) {
 function searchStaff() {
   staffPage.value = 1
   loadStaff()
+}
+function resetStaffQuery() {
+  staffKeyword.value = ''
+  searchStaff()
 }
 function onStaffPageSizeChange() {
   staffPage.value = 1
@@ -4740,6 +4834,7 @@ const sysCampusId = ref('')
 const sysNameKw = ref('')
 const sysCategoryId = ref('basic')
 const sysTreeRef = ref(null)
+const sysConfigPanelRef = ref(null)
 const sysConfigLoading = ref(false)
 const sysConfigRows = ref([])
 const sysConfigDrawerVisible = ref(false)
@@ -4959,6 +5054,10 @@ async function loadSysConfigRows() {
   } finally {
     sysConfigLoading.value = false
   }
+}
+function resetSysConfigQuery() {
+  sysNameKw.value = ''
+  loadSysConfigRows()
 }
 function onSysCategoryClick(data) {
   if (!data || data.id === 'root') return
@@ -5487,6 +5586,10 @@ function searchDeptPage() {
   deptPage.value = 1
   loadDeptPage()
 }
+function resetDeptQuery() {
+  deptKeyword.value = ''
+  searchDeptPage()
+}
 function onDeptPageSizeChange() {
   deptPage.value = 1
   loadDeptPage()
@@ -5709,6 +5812,10 @@ function permIndex(i) {
 function searchPerms() {
   permPage.value = 1
   loadPerms()
+}
+function resetPermQuery() {
+  permKeyword.value = ''
+  searchPerms()
 }
 function onPermPageSizeChange() {
   permPage.value = 1
@@ -6138,6 +6245,10 @@ function searchTplPage() {
   tplPage.value = 1
   loadTplPage()
 }
+function resetTplQuery() {
+  tplKeyword.value = ''
+  searchTplPage()
+}
 function onTplPageSizeChange() {
   tplPage.value = 1
   loadTplPage()
@@ -6525,6 +6636,10 @@ function previewTplPackImages(row) {
 function searchInstrumentPage() {
   instrumentPage.value = 1
   loadInstrumentPage()
+}
+function resetInstrumentQuery() {
+  instrumentKeyword.value = ''
+  searchInstrumentPage()
 }
 function onInstrumentPageSizeChange() {
   instrumentPage.value = 1
@@ -7384,6 +7499,10 @@ function searchVendorPage() {
   vendorPage.value = 1
   loadVendorPage()
 }
+function resetVendorQuery() {
+  vendorKeyword.value = ''
+  searchVendorPage()
+}
 function onVendorPageSizeChange() {
   vendorPage.value = 1
   loadVendorPage()
@@ -7568,6 +7687,10 @@ function mfrIndex(i) {
 function searchMfrPage() {
   mfrPage.value = 1
   loadMfrPage()
+}
+function resetMfrQuery() {
+  mfrKeyword.value = ''
+  searchMfrPage()
 }
 function onMfrPageSizeChange() {
   mfrPage.value = 1
@@ -8175,6 +8298,10 @@ function searchUnitPage() {
   unitPage.value = 1
   loadUnitPage()
 }
+function resetUnitQuery() {
+  unitKeyword.value = ''
+  searchUnitPage()
+}
 function onUnitPageSizeChange() {
   unitPage.value = 1
   loadUnitPage()
@@ -8342,6 +8469,53 @@ onMounted(async () => {
   gap: 3px;
   min-height: 0;
   box-sizing: border-box;
+}
+.staff-page {
+  flex-direction: row;
+}
+.staff-side {
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  overflow: hidden;
+}
+.staff-side .sys-tree-node {
+  font-size: 14px;
+  gap: 8px;
+}
+.staff-side .sys-tree-ico {
+  font-size: 16px;
+}
+.staff-side :deep(.el-tree-node__content) {
+  height: 32px;
+}
+.staff-side :deep(.el-tree-node__expand-icon) {
+  font-size: 14px;
+}
+.staff-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+/* 对齐常规回收默认表格行高（padding 8px / line-height 23px） */
+.tpl-panel .md-table.detail-table :deep(.el-table__header th.el-table__cell) {
+  padding: 8px 0;
+}
+.tpl-panel .md-table.detail-table :deep(.el-table__body td.el-table__cell) {
+  padding: 8px 0 !important;
+  height: auto;
+}
+.tpl-panel .md-table.detail-table :deep(.el-table__body td.el-table__cell .cell) {
+  line-height: 23px;
 }
 /* 器械包新增/修改弹窗：对齐常规回收「新增单据」全屏内容区部署 */
 .tpl-panel :deep(.tpl-dialog-modal.el-overlay),

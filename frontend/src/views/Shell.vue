@@ -344,7 +344,7 @@ const mdTitles = {
   warehouses: '仓库维护',
   depts: '科室维护',
   staffs: '人员档案',
-  perms: '权限管理',
+  perms: '岗位维护',
   vendors: '供应商维护',
   manufacturers: '生产厂家维护',
   instruments: '器械基础档案',
@@ -644,7 +644,7 @@ const allMenus = [
         icon: User,
         items: [
           { label: '人员档案', tab: 'staffs', authId: 'md-staffs' },
-          { label: '权限管理', tab: 'perms', authId: 'md-perms' }
+          { label: '岗位维护', tab: 'perms', authId: 'md-perms' }
         ]
       },
       {
